@@ -239,7 +239,7 @@
       let delta = 0;
 
       if (queueSort === 'oldest') {
-        delta = (aCreated ?? -Infinity) - (bCreated ?? -Infinity);
+        delta = (aCreated ?? Infinity) - (bCreated ?? Infinity);
       } else if (queueSort === 'age') {
         delta = (bAge ?? -Infinity) - (aAge ?? -Infinity);
       } else if (queueSort === 'rfs') {
