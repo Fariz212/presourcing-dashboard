@@ -223,8 +223,30 @@
   .project-register-controls{grid-template-columns:minmax(220px,1fr) 150px 195px}
   .project-clear-filters{grid-column:1/-1;justify-self:end}
 }
+/* Remove the legacy Projects page hero; the workspace has one clear page title. */
+.page-shell:has(.projects-workspace)>.page-hero{display:none}
+
+/* Responsive register becomes stacked project cards instead of a wide horizontal table. */
 @media(max-width:760px){
   .projects-workspace-head{align-items:flex-start;flex-direction:column}
+  .project-register-table{display:block;width:100%;min-width:0;table-layout:auto}
+  .project-register-table thead{display:none}
+  .project-register-table tbody{display:block;width:100%}
+  .project-register-table tbody tr.proj-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:10px;border-bottom:1px solid #E2E8F0}
+  .project-register-table tbody tr.proj-row td{display:block;min-width:0;padding:5px;border:0;overflow-wrap:anywhere}
+  .project-register-table tbody tr.proj-row td:before{display:block;margin-bottom:4px;color:#94A3B8;content:attr(data-label);font-size:8px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+  .project-register-table tbody tr.proj-row td:nth-child(1),
+  .project-register-table tbody tr.proj-row td:nth-child(3),
+  .project-register-table tbody tr.proj-row td:nth-child(7){grid-column:1/-1}
+  .project-register-table tbody tr.proj-row td:nth-child(7){display:flex;align-items:center;gap:8px;padding-top:8px;border-top:1px solid #EEF2F6}
+  .project-register-table tbody tr.proj-row td:nth-child(7):before{display:none}
+  .project-register-table tbody tr.proj-row td:nth-child(7) .mini-btn{width:auto;min-width:116px;margin:0}
+  .project-register-table tbody tr.proj-row td:nth-child(7) .project-detail-toggle{width:auto;padding:7px 9px}
+  .project-register-table tbody tr.project-detail-row{display:block}
+  .project-register-table tbody tr.project-detail-row td{display:block;width:100%;padding:0!important}
+  .project-register-table .col-project,.project-register-table .col-owner,.project-register-table .col-status,
+  .project-register-table .col-pipeline,.project-register-table .col-commercial,.project-register-table .col-age,
+  .project-register-table .col-actions{width:auto}
   .project-queue-summary{grid-template-columns:1fr 1fr}
   .project-register-controls{grid-template-columns:minmax(0,1fr) minmax(130px,.7fr)}
   .project-sort-field{grid-column:1/-1}
