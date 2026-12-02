@@ -8,32 +8,6 @@
 
   const baseWireEvents = wireEvents;
 
-  // Bind Edit Project through delegation because the detail panel is rendered dynamically.
-  document.addEventListener('click', event => {
-    const button = event.target && event.target.closest
-      ? event.target.closest('[data-project-edit-open]')
-      : null;
-    if (!button) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    const projectId = String(button.getAttribute('data-project-edit-open') || '');
-    const project = projects.find(item => String(item.id) === projectId);
-    if (!project) {
-      console.error('Edit Project: project ID not found.', projectId);
-      alert('Project tidak ditemukan. Muat ulang halaman lalu coba lagi.');
-      return;
-    }
-
-    try {
-      openProjectModal(project.id);
-    } catch (error) {
-      console.error('Edit Project: gagal membuka form.', error);
-      alert('Form Edit Project gagal dibuka. Periksa Console browser untuk detail error.');
-    }
-  }, true);
-
   // Projects form progressive disclosure: keep the existing data model and save pipeline.
   const baseProjectModalHtml = projectModalHtml;
   const baseWireModalEvents = wireModalEvents;
@@ -687,7 +661,7 @@
       escAttr(project.name || 'Untitled project') + "</h3><p>" +
       escAttr(project.requestorName || 'Pemohon belum ditentukan') + " · " +
       escAttr(project.requestorDept || 'Departemen belum ditentukan') +
-      "</p></div><button class='mini-btn' type='button' data-project-edit-open='" + id + "'>Edit Project</button></header>" +
+      "</p></div><button class='mini-btn' type='button' data-edit-project='" + id + "'>Edit Project</button></header>" +
       "<section class='pw-overview-grid' aria-label='Ringkasan project'>" +
         "<div><small>Lead Resource</small><strong>" + escAttr(project.leadId || 'Belum ditentukan') + "</strong></div>" +
         "<div><small>Prioritas</small><strong><span class='project-priority-pill " + priorityLabel(project.priority).toLowerCase() + "'>" +

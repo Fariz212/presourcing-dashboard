@@ -95,11 +95,3 @@ test('EWS uses Jakarta calendar day and distinguishes missing target from overdu
   assert.equal(completed.tone, 'complete');
 });
 
-test('Edit Project detail action is bound through delegated click handling', () => {
-  assert.match(source, /data-project-edit-open/);
-  assert.match(source, /document\.addEventListener\('click', event =>/);
-  assert.match(source, /}, true\);/);
-  assert.match(source, /event\.target\.closest\('\[data-project-edit-open\]'\)/);
-  assert.match(source, /projects\.find\(item => String\(item\.id\) === projectId\)/);
-  assert.match(source, /openProjectModal\(project\.id\)/);
-});
