@@ -48,21 +48,28 @@
       const boqBlocks = Array.from(sow.children).filter(node => node.classList && node.classList.contains('boq-block'));
       const sowItemCount = boqBlocks.reduce((sum, boq) => sum + Array.from(boq.children).filter(node => node.classList && node.classList.contains('item-block')).length, 0);
       const sowOpen = si === 0 || (pending && pending.si === si);
-      
+
       boqBlocks.forEach((boq, bi) => {
         const boqName = boq.querySelector('.boq-name')?.value.trim() || 'BoQ belum dinamai';
         const itemBlocks = Array.from(boq.children).filter(node => node.classList && node.classList.contains('item-block'));
-        const branchOpen = si === 0 && bi === 0;
-        const boqOpen = branchOpen || (pending && pending.si === si && pending.bi === bi);
+        const activeSow = si === 0 || (pending && pending.si === si);
+        const isPendingBoq = pending && pending.type === 'boq' && pending.si === si && pending.bi === bi;
+        const isPendingItem = pending && pending.type === 'item' && pending.si === si && pending.bi === bi;
+        const boqOpen = (activeSow && bi === 0) || Boolean(isPendingBoq) || Boolean(isPendingItem);
 
         itemBlocks.forEach((item, ii) => {
           const product = item.querySelector('.it-product')?.value.trim() || 'Item belum diisi';
           const qty = item.querySelector('.it-qty')?.value || '1';
           const vendor = item.querySelector('.it-vendor')?.value.trim();
           const meta = 'Qty ' + qty + (vendor ? ' · ' + vendor : '');
-          const itemOpen = (branchOpen && ii === 0) ||
-            (pending && pending.si === si && pending.bi === bi && pending.ii === ii);
-          const itemDetails = formDisclosure('pw-form-item', 'Item ' + (ii + 1), product, meta, item, Boolean(itemOpen));
+          const isFirstNewBranchItem = pending && (
+            (pending.type === 'sow' && pending.si === si && bi === 0 && ii === 0) ||
+            (pending.type === 'boq' && pending.si === si && pending.bi === bi && ii === 0)
+          );
+          const isInitialItem = !pending && si === 0 && bi === 0 && ii === 0;
+          const itemOpen = Boolean(isInitialItem || isFirstNewBranchItem ||
+            (pending && pending.type === 'item' && pending.si === si && pending.bi === bi && pending.ii === ii));
+          const itemDetails = formDisclosure('pw-form-item', 'Item ' + (ii + 1), product, meta, item, itemOpen);
           boq.insertBefore(itemDetails, item);
         });
 
@@ -133,6 +140,32 @@
     });
 
     baseWireModalEvents();
+
+    const updateSummary = (element, selector, fallback) => {
+      const details = element.closest(selector);
+      const title = details && details.querySelector('.pw-form-summary-title');
+      if (title) title.textContent = element.value.trim() || fallback;
+    };
+
+    document.querySelectorAll('.sow-name').forEach(element => {
+      element.addEventListener('input', () => updateSummary(element, '.pw-form-sow', 'SoW belum dinamai'));
+    });
+    document.querySelectorAll('.boq-name').forEach(element => {
+      element.addEventListener('input', () => updateSummary(element, '.pw-form-boq', 'BoQ belum dinamai'));
+    });
+    document.querySelectorAll('.it-product, .it-qty, .it-vendor').forEach(element => {
+      element.addEventListener('input', () => {
+        const details = element.closest('.pw-form-item');
+        if (!details) return;
+        const product = details.querySelector('.it-product')?.value.trim() || 'Item belum diisi';
+        const qty = details.querySelector('.it-qty')?.value || '1';
+        const vendor = details.querySelector('.it-vendor')?.value.trim();
+        const title = details.querySelector('.pw-form-summary-title');
+        const meta = details.querySelector('.pw-form-summary-meta');
+        if (title) title.textContent = product;
+        if (meta) meta.textContent = 'Qty ' + qty + (vendor ? ' · ' + vendor : '');
+      });
+    });
   };
   let searchQuery = '';
   let queueFilter = 'all';
