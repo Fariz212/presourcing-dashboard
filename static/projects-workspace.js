@@ -452,21 +452,21 @@
           : '';
 
         const row = "<tr class='proj-row " + (expanded ? 'is-expanded' : '') + "'>" +
-          "<td><div class='project-row-title'><span class='project-priority-pill " + priorityClass + "'>" + escAttr(priority) + "</span>" +
+          "<td data-label='Project / Prioritas'><div class='project-row-title'><span class='project-priority-pill " + priorityClass + "'>" + escAttr(priority) + "</span>" +
           "<strong class='project-row-name'>" + (escAttr(project.name) || 'Untitled project') + "</strong></div>" +
           "</td>" +
-          "<td><strong class='project-owner'>" + (escAttr(owner) || 'Lead belum ditentukan') + "</strong>" +
+          "<td data-label='Lead / Pemohon'><strong class='project-owner'>" + (escAttr(owner) || 'Lead belum ditentukan') + "</strong>" +
           "<span class='project-row-meta'>Pemohon: " + (escAttr(requester) || '—') + "</span>" +
           "<span class='project-row-meta'>" + (escAttr(requesterDept) || 'Departemen belum ditentukan') + "</span></td>" +
-          "<td><div class='project-status-stack'><span class='project-ews-badge " + ews.tone + "'>" + escAttr(ews.label) +
+          "<td data-label='EWS / Workflow / Next Action'><div class='project-status-stack'><span class='project-ews-badge " + ews.tone + "'>" + escAttr(ews.label) +
           "</span><span class='project-workflow-pill status-" + escAttr(project.status || 'unknown') + "'>" + escAttr(workflow) + "</span></div>" +
           nextAction + ageFlag + "</td>" +
-          "<td><strong class='project-pipeline-label'>" + (escAttr(project.pipelineStage) || 'Belum ditentukan') + "</strong>" +
+          "<td data-label='Pipeline'><strong class='project-pipeline-label'>" + (escAttr(project.pipelineStage) || 'Belum ditentukan') + "</strong>" +
           "<div class='project-progress-track'><span style='width:" + pipelineProgress + "%'></span></div>" +
           "<small class='project-progress-label'>" + pipelineProgress + "%</small></td>" +
-          "<td>" + commercial + "</td>" +
-          "<td>" + ageHtml + "</td>" +
-          "<td class='project-row-actions'><button type='button' class='mini-btn' data-workflow-quick='" + id + "'>Quick Update</button>" +
+          "<td data-label='SPH / Efficiency'>" + commercial + "</td>" +
+          "<td data-label='Usia / Lead Time'>" + ageHtml + "</td>" +
+          "<td data-label='Aksi' class='project-row-actions'><button type='button' class='mini-btn' data-workflow-quick='" + id + "'>Quick Update</button>" +
           "<button type='button' class='project-detail-toggle' data-project-detail-toggle='" + id + "' aria-expanded='" + expanded + "'>" +
           (expanded ? 'Tutup detail ↑' : 'Lihat detail ↓') + "</button></td></tr>";
 
