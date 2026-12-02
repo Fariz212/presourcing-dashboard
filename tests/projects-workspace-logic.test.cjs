@@ -12,10 +12,7 @@ const end = source.indexOf('  function renderProjects() {', start);
 assert.notEqual(start, -1, 'queue helper block must exist');
 assert.notEqual(end, -1, 'queue renderer boundary must exist');
 
-const context = vm.createContext({
-  workflowQueue: new Map(),
-  queueFilter: 'all'
-});
+const context = vm.createContext({});
 const helperSource = source.slice(start, end) + '\nglobalThis.__queueTest = {' +
   'jakartaDayIndex, formatQueueDate, projectElapsedDays, waitingElapsedDays, ' +
   'followUpDelta, followUpLabel, projectEwsState, sortProjectQueue, ' +
