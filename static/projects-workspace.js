@@ -60,6 +60,12 @@
 
   function findProjectItem(project, state) {
     const sows = Array.isArray(project.sows) ? project.sows : [];
+    const sow = sows[state.si];
+    const boq = sow && Array.isArray(sow.boqs) ? sow.boqs[state.bi] : null;
+    const item = boq && Array.isArray(boq.items) ? boq.items[state.ii] : null;
+    if (item && (!state.itemId || String(item.id || '') === String(state.itemId))) {
+      return { si: state.si, bi: state.bi, ii: state.ii, item };
+    }
     if (state.itemId) {
       for (let si = 0; si < sows.length; si++) {
         const boqs = Array.isArray(sows[si].boqs) ? sows[si].boqs : [];
@@ -73,10 +79,7 @@
         }
       }
     }
-    const sow = sows[state.si];
-    const boq = sow && Array.isArray(sow.boqs) ? sow.boqs[state.bi] : null;
-    const item = boq && Array.isArray(boq.items) ? boq.items[state.ii] : null;
-    return item ? { si: state.si, bi: state.bi, ii: state.ii, item } : null;
+    return null;
   }
 
   function itemEditorTotal(kind) {
@@ -226,7 +229,7 @@
   }
 
   function closeProjectItemEditor(force = false) {
-    if (!itemEditorState) return;
+    if (!itemEditorState || (itemEditorState.saving && !force)) return;
     if (!force && itemEditorState.dirty &&
         !window.confirm('Perubahan Item belum disimpan. Tutup tanpa menyimpan?')) return;
     const overlay = document.getElementById('pw-item-editor-overlay');
@@ -685,7 +688,10 @@
           event.stopImmediatePropagation();
           return;
         }
-        pendingFormDisclosure = { type: 'sow', si };
+        const boqCount = modal.data.sows[si].boqs.length;
+        pendingFormDisclosure = boqCount > 1
+          ? { type: 'boq', si, bi: bi > 0 ? bi - 1 : 0 }
+          : { type: 'sow', si };
         projectFormDirty = true;
       }, true);
     });
@@ -713,7 +719,7 @@
         if (!element || typeof element.onclick !== 'function') return;
         const original = element.onclick;
         element.onclick = function (event) {
-          if (!shouldClose(event)) return;
+          if (!shouldClose(event) || projectFormSaving) return;
           if (!canDiscard()) {
             event.preventDefault();
             return;
