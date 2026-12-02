@@ -110,3 +110,40 @@ This pass consolidates the register, project detail, workflow panel, and Create/
 - JavaScript syntax and CSS structure checks pass.
 - Browser acceptance checks the whole Projects flow in one session: category + priority + search + sort combinations, row actions, project detail, workflow follow-up/response, Create/Edit, add/remove SoW/BoQ/Item, and preservation of all existing SPH/PIC/document/Excel operations.
 - Overview, Team & Load, Leasing, their reports/calculations, and database schema remain outside the scope of this refinement.
+
+
+## P6 — Focused Edit Item implementation
+
+This implementation replaces the expectation that every item edit must pass through the full Project form.
+
+### Direct Item editing
+- Each item row in the Project Detail BoQ table has its own **Edit Item** action.
+- The editor shows the selected item plus its Project / SoW / BoQ location.
+- Editable fields: product/service, quantity, UoM, vendor, notes, SPH Awal / Unit, SPH Final / Unit, and PIC assignments.
+- PIC selection has a search field and a visible selected list; selecting PIC does not rebuild the full dashboard.
+- SPH totals and efficiency preview update as quantity or unit price changes.
+- Project-level SPH mode remains read-only at item level; the editor explains that prices are controlled at Project level.
+
+### Data safety
+- Historical items may have stored SPH totals without unit-price fields. Empty unit price does not overwrite these totals.
+- An explicit `Hapus SPH Awal` / `Hapus SPH Final` action is required to clear an existing price total.
+- A new unit price recalculates total = quantity × unit price.
+- Item save updates only the targeted item in the existing Project → SoW → BoQ → Item structure and uses the existing version-protected `saveAll` path.
+- The item editor stays open with the draft visible if save fails; the in-memory project snapshot is restored so an unconfirmed change is not shown as saved.
+- Closing an item editor with unsaved edits requires confirmation.
+- Item, BoQ, and SoW deletion requires confirmation.
+
+### Full Project form safety
+- Project form close, cancel, backdrop click, and page navigation warn about unsaved edits.
+- Project form save waits for the server result before closing.
+- If save fails, the original in-memory project is restored and the edited draft remains visible in the form.
+- Blank legacy SPH unit fields preserve their original totals during full Project form synchronization.
+- PIC selection, add, and delete actions preserve the active SoW / BoQ / Item accordion path.
+
+### Reintroduced Project edit action
+- The Projects detail Edit Project button uses a delegated click handler so it continues working after dynamic workspace re-rendering. This reintroduces the accepted PR #25 behavior as part of the consolidated Item editor release.
+
+### Automated checks
+- Behavioral tests cover legacy SPH preservation, unit-price recalculation, explicit price clearing, zero-price handling, direct item edit actions, PIC context preservation, draft retention, delete confirmations, and Project edit delegation.
+- Existing queue ordering / aging tests and PostgreSQL workflow integration tests remain required.
+- No database schema, project hierarchy, Leasing, Overview, Team & Load, SPH aggregation, or Excel revision model changes are made.
