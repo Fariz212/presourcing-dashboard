@@ -1,5 +1,5 @@
 // ---------- storage keys & setup ----------
-const API_URL = 'http://3.107.94.65:5000/api/presourcing';
+const API_URL = '/api/presourcing';
 
 let projects = [];
 let team = [];
@@ -358,7 +358,7 @@ function tabBtn(id,label){
 function renderOverview(){
   const byPriority = {Urgent:0, High:0, Medium:0};
   projects.forEach(p=> byPriority[p.priority] = (byPriority[p.priority]||0)+1);
-  const urgentActive = projects.filter(p=>p.priority==='Urgent' && isActiveProject(p));
+  const urgentActive = projects.filter(p=>p.priority==='Urgent' && p.status==='ongoing');
   return `
     <div class="panel">
       <div class="panel-hd"><h2>Distribusi prioritas</h2></div>
