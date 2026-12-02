@@ -452,6 +452,7 @@
     state.ii = target.ii;
     state.itemId = String(target.item.id || '');
     state.draft = cloneWorkspaceValue(target.item);
+    if (state.draft.qty == null) state.draft.qty = 1;
     if (!Array.isArray(state.draft.picIds)) state.draft.picIds = [];
     state.dirty = false;
     state.saving = false;
