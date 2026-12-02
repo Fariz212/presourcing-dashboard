@@ -72,7 +72,9 @@ def get_data():
 
 @app.route('/api/presourcing', methods=['POST'])
 def save_data():
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "request body must be a JSON object"}), 400
     projects_data = payload.get('projects', [])
     team_data = payload.get('team', [])
 
@@ -144,11 +146,15 @@ def get_project_activities():
 
 @app.route('/api/presourcing/activities', methods=['POST'])
 def create_project_activity():
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "request body must be a JSON object"}), 400
     project_id = str(data.get('project_id') or '').strip()
     activity_type = str(data.get('activity_type') or '').strip()
     activity_id = str(data.get('activity_id') or uuid.uuid4())
-    activity_payload = data.get('payload') or {}
+    activity_payload = data.get('payload', {})
+    if activity_payload is None:
+        activity_payload = {}
 
     if not project_id or not activity_type:
         return jsonify({"error": "project_id and activity_type are required"}), 400
