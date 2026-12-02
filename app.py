@@ -27,6 +27,7 @@ from zoneinfo import ZoneInfo
 import contextlib
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
+from presourcing_workflow import register_presourcing_workflow_routes, sync_project_status_changes
 
 # Run the same password-hash verification cost for unknown usernames to reduce user enumeration via timing.
 _LOGIN_DUMMY_PASSWORD_HASH = generate_password_hash(secrets.token_urlsafe(32))
@@ -1094,6 +1095,12 @@ def api_presourcing():
                         "message": "Data Presourcing sudah berubah sejak dashboard dibuka. Periksa dan muat ulang data sebelum menyimpan agar perubahan terbaru tidak tertimpa.",
                     }), 409
 
+                workflow_sync_error = sync_project_status_changes(
+                    cursor, current_projects, incoming_projects, session.get("username") or "unknown"
+                )
+                if workflow_sync_error:
+                    return jsonify({"success": False, **workflow_sync_error}), 409
+
                 existing_ids = {str(p["id"]) for p in current_projects}
                 removed_ids = existing_ids - incoming_ids
                 confirmed_delete_ids = set(payload.get("confirmed_delete_project_ids") or [])
@@ -1213,6 +1220,8 @@ def api_presourcing():
         app.logger.exception("Failed to save Presourcing dashboard state")
         return jsonify({"success": False, "message": "Gagal menyimpan data Presourcing. Tidak ada perubahan parsial yang disimpan."}), 500
 
+
+register_presourcing_workflow_routes(app, get_db_connection, has_ms_access)
 
 def _build_project_boq_revision_workbook(template_path, items):
     """Build a revision workbook while preserving the template's metadata and layout."""
