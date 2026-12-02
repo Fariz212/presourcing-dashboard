@@ -68,6 +68,8 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
         cls.connection.close()
 
     def setUp(self):
+        # Each test gets a fresh client so session cookies cannot leak between tests.
+        self.client = self.app.test_client()
         with self.connection.cursor() as cursor:
             cursor.execute(
                 """
