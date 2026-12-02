@@ -72,9 +72,9 @@ test('waiting and follow-up sorts use server-provided queue metrics', () => {
     { id: 'due-late', name: 'Overdue', createdAt: dayString(-4) }
   ];
   api.setSort('waiting');
-  assert.deepEqual(api.sortProjectQueue(projects).map(item => item.id), ['due-late', 'due-today', 'scheduled']);
+  assert.deepEqual(Array.from(api.sortProjectQueue(projects), item => item.id), ['due-late', 'due-today', 'scheduled']);
   api.setSort('followup');
-  assert.deepEqual(api.sortProjectQueue(projects).map(item => item.id), ['due-late', 'due-today', 'scheduled']);
+  assert.deepEqual(Array.from(api.sortProjectQueue(projects), item => item.id), ['due-late', 'due-today', 'scheduled']);
 });
 
 test('waiting age is server-authoritative and follow-up labels are unambiguous', () => {
