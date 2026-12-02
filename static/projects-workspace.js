@@ -169,6 +169,92 @@
   };
   let searchQuery = '';
   let queueFilter = 'all';
+
+  let queueSort = 'newest';
+
+  function jakartaDayIndex(value) {
+    if (value == null || value === '') return null;
+    const raw = value instanceof Date ? null : String(value).trim();
+    const dateOnly = raw && raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+    if (dateOnly) {
+      return Math.floor(Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])) / 86400000);
+    }
+    const date = value instanceof Date ? value : new Date(raw);
+    if (Number.isNaN(date.getTime())) return null;
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts(date);
+    const part = key => Number(parts.find(item => item.type === key)?.value);
+    const year = part('year'), month = part('month'), day = part('day');
+    if (!year || !month || !day) return null;
+    return Math.floor(Date.UTC(year, month - 1, day) / 86400000);
+  }
+
+  function formatQueueDate(value) {
+    if (!value) return 'Tanggal tidak tersedia';
+    const date = /^\\d{4}-\\d{2}-\\d{2}$/.test(String(value))
+      ? new Date(String(value) + 'T12:00:00+07:00')
+      : new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Tanggal tidak tersedia';
+    return new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric'
+    }).format(date);
+  }
+
+  function projectElapsedDays(project) {
+    const start = jakartaDayIndex(project.createdAt);
+    const end = project.closedAt ? jakartaDayIndex(project.closedAt) : jakartaDayIndex(new Date());
+    if (start == null || end == null) return null;
+    return Math.max(0, end - start);
+  }
+
+  function waitingElapsedDays(context) {
+    if (!context || !context.waiting_since) return null;
+    const start = new Date(context.waiting_since);
+    if (Number.isNaN(start.getTime())) return null;
+    return Math.max(0, Math.floor((Date.now() - start.getTime()) / 86400000));
+  }
+
+  function followUpLabel(context) {
+    if (!context || !context.next_follow_up_at) return 'Follow-up belum dijadwalkan';
+    const dueDay = jakartaDayIndex(context.next_follow_up_at);
+    const today = jakartaDayIndex(new Date());
+    if (dueDay == null || today == null) return 'Jadwal follow-up tidak valid';
+    const delta = dueDay - today;
+    if (delta < 0) return 'Terlambat ' + Math.abs(delta) + ' hari';
+    if (delta === 0) return 'Jatuh tempo hari ini';
+    return 'Jadwal ' + formatQueueDate(context.next_follow_up_at);
+  }
+
+  function projectCreatedDay(project) {
+    return jakartaDayIndex(project.createdAt);
+  }
+
+  function sortProjectQueue(items) {
+    return [...items].sort((a, b) => {
+      const aCreated = projectCreatedDay(a);
+      const bCreated = projectCreatedDay(b);
+      const aAge = projectElapsedDays(a);
+      const bAge = projectElapsedDays(b);
+      let delta = 0;
+
+      if (queueSort === 'oldest') {
+        delta = (aCreated ?? Infinity) - (bCreated ?? Infinity);
+      } else if (queueSort === 'age') {
+        delta = (bAge ?? -Infinity) - (aAge ?? -Infinity);
+      } else if (queueSort === 'rfs') {
+        const aRfs = jakartaDayIndex(a.targetRfs);
+        const bRfs = jakartaDayIndex(b.targetRfs);
+        delta = (aRfs ?? Infinity) - (bRfs ?? Infinity);
+      } else {
+        delta = (bCreated ?? -Infinity) - (aCreated ?? -Infinity);
+      }
+
+      if (delta !== 0 && !Number.isNaN(delta)) return delta;
+      return String(a.name || '').localeCompare(String(b.name || ''), 'id') ||
+        String(a.id || '').localeCompare(String(b.id || ''));
+    });
+  }
   let workflowQueue = new Map();
   let workflowQueueSummary = { action_required_count: 0, follow_up_due_count: 0, critical_count: 0, warning_count: 0 };
   let workflowQueueLoaded = false;
@@ -223,12 +309,13 @@
     return true;
   }
 
+
   function renderProjects() {
     if (!workflowQueueLoaded && !workflowQueuePromise) refreshWorkflowQueue();
+
     const query = String(searchQuery || '').trim().toLowerCase();
-    const filtered = projects.filter(project => {
+    const matching = projects.filter(project => {
       if (filters.priority !== 'all' && project.priority !== filters.priority) return false;
-      if (filters.status !== 'all' && project.status !== filters.status) return false;
       if (!queueMatches(project)) return false;
       if (query) {
         const searchable = [project.name, project.requestorName, project.requestorDept, project.leadId]
@@ -237,26 +324,30 @@
       }
       return true;
     });
+    const filtered = sortProjectQueue(matching);
 
     const total = projects.length;
     const active = projects.filter(project => project.status === 'ongoing' || project.status === 'no_update').length;
     const waiting = projects.filter(project => project.status === 'no_update').length;
     const closed = projects.filter(project => project.status === 'win' || project.status === 'lose').length;
     const due = Number(workflowQueueSummary.follow_up_due_count) || 0;
-    const dueLabel = workflowQueueLoaded ? due : '…';
+    const critical = Number(workflowQueueSummary.critical_count) || 0;
+    const warningBand = Math.max(0, (Number(workflowQueueSummary.warning_count) || 0) - critical);
+    const metricValue = value => workflowQueueLoaded ? value : '…';
+
     const tabs = [
-      ['all', 'All Projects', total, false],
-      ['action_required', 'Action Required', waiting, false],
-      ['follow_up_due', 'Follow-up Due', dueLabel, !workflowQueueLoaded],
-      ['active', 'Active', active, false],
-      ['closed', 'Closed', closed, false]
+      ['all', 'Semua Project', total, false],
+      ['action_required', 'Perlu Tindakan', waiting, false],
+      ['follow_up_due', 'Follow-up Jatuh Tempo', metricValue(due), !workflowQueueLoaded],
+      ['active', 'Aktif', active, false],
+      ['closed', 'Selesai', closed, false]
     ].map(([key, label, amount, disabled]) =>
       `<button type='button' class='project-queue-tab ${queueFilter === key ? 'active' : ''}' data-project-queue='${key}' aria-pressed='${queueFilter === key}' ${disabled ? 'disabled' : ''}>${label}<strong>${amount}</strong></button>`
     ).join('');
 
     let rows = '';
     if (!filtered.length) {
-      rows = `<tr><td colspan='8'><div class='empty'>Tidak ada project yang cocok dengan pencarian atau filter ini.</div></td></tr>`;
+      rows = `<tr><td colspan='9'><div class='empty'>Tidak ada project yang cocok dengan pencarian atau filter ini.</div></td></tr>`;
     } else {
       rows = filtered.map(project => {
         const sph = projectSph(project);
@@ -264,53 +355,150 @@
         const expanded = String(openProjectId) === String(project.id);
         const workflow = workflowStatus(project);
         const queueContext = workflowQueue.get(String(project.id));
+        const ewsStatus = getDynamicStatus(project);
+        const ewsLabel = ewsStatus === 'Planned' ? 'Target RFS belum diisi' : ewsStatus;
+        const projectAge = projectElapsedDays(project);
+        const isClosed = project.status === 'win' || project.status === 'lose';
+        const createdLabel = formatQueueDate(project.createdAt);
+        const waitingDays = waitingElapsedDays(queueContext);
         const queueMetaLine = queueContext
-          ? waitingForLabel(queueContext) + ' · ' + (queueContext.follow_up_due ? 'Follow-up due ' + workflowDate(queueContext.next_follow_up_at, false) : queueContext.next_follow_up_at ? 'Next follow-up ' + workflowDate(queueContext.next_follow_up_at, false) : 'Follow-up belum dijadwalkan')
-          : project.status === 'no_update' ? (workflowQueueLoaded ? 'Waiting context belum ditemukan' : 'Memuat waiting context…') : '';
-        const pipeline = escAttr(project.pipelineStage) || '-';
-        const progress = Number(project.progressPct) || 0;
+          ? 'Menunggu ' + waitingForLabel(queueContext) + ' · ' +
+            (waitingDays == null ? 'usia tunggu tidak tersedia' : waitingDays + ' hari') +
+            ' · ' + followUpLabel(queueContext)
+          : project.status === 'no_update'
+            ? (workflowQueueLoaded ? 'Konteks menunggu belum ditemukan' : 'Memuat konteks No Update…')
+            : '';
+
+        const priority = String(project.priority || 'Medium');
+        const priorityClass = priority.toLowerCase().replace(/[^a-z0-9-]/g, '');
+        const priorityPill = `<span class='project-priority-pill ${priorityClass}'>${escAttr(priority)}</span>`;
+        const ageCell = `
+          <div class='project-age-cell'>
+            <strong>${projectAge == null ? '—' : projectAge + ' hari'}</strong>
+            <span class='project-age-label'>${isClosed ? 'Durasi sampai selesai' : 'Usia proyek'}</span>
+            <span class='project-row-meta'>Dibuat ${escAttr(createdLabel)}</span>
+            ${isClosed && project.closedAt ? `<span class='project-row-meta'>Selesai ${escAttr(formatQueueDate(project.closedAt))}</span>` : ''}
+          </div>`;
+
+        const waitingFlag = queueContext && queueContext.stagnation_level !== 'normal'
+          ? `<span class='project-age-flag ${escAttr(queueContext.stagnation_level)}'>${queueContext.stagnation_level === 'critical' ? 'Menunggu ≥14 hari' : 'Menunggu ≥8 hari'}</span>`
+          : '';
+
+        const pipeline = escAttr(project.pipelineStage) || 'Belum ditentukan';
+        const progress = Math.max(0, Math.min(100, Number(project.progressPct) || 0));
         const row = `
           <tr class='proj-row ${expanded ? 'is-expanded' : ''}' data-open='${escAttr(project.id)}' aria-expanded='${expanded}'>
-            <td><div class='project-row-name'>${escAttr(project.name) || 'Untitled project'}</div><div class='project-row-meta'>${project.leadId ? 'Lead: ' + escAttr(project.leadId) : 'Lead belum ditentukan'}</div></td>
+            <td>
+              <div class='project-row-title'>${priorityPill}<strong class='project-row-name'>${escAttr(project.name) || 'Untitled project'}</strong></div>
+              <div class='project-row-meta'>Lead: ${escAttr(project.leadId) || 'Belum ditentukan'}</div>
+            </td>
             <td>${escAttr(project.requestorName) || '—'}<span class='project-row-meta'>${escAttr(project.requestorDept) || '—'}</span></td>
-            <td>${badgeStatus(getDynamicStatus(project))}<span class='project-row-meta project-workflow-${escAttr(project.status || 'unknown')}'>Workflow: ${workflow}</span>${queueMetaLine ? `<span class='project-row-meta project-queue-context'>${escAttr(queueMetaLine)}</span>` : ''}${queueContext && queueContext.stagnation_level !== 'normal' ? `<span class='project-age-flag ${queueContext.stagnation_level}'>${queueContext.stagnation_level === 'critical' ? 'Stagnan >14 hari' : 'Perhatian ≥8 hari'}</span>` : ''}</td>
+            <td>
+              ${badgeStatus(ewsLabel)}
+              <span class='project-row-meta project-workflow-${escAttr(project.status || 'unknown')}'>Workflow: ${escAttr(workflow)}</span>
+              ${queueMetaLine ? `<span class='project-row-meta project-queue-context'>${escAttr(queueMetaLine)}</span>` : ''}
+              ${waitingFlag}
+            </td>
             <td><span class='project-pipeline-label'>${pipeline}</span><span class='project-row-meta'>${progress}%</span></td>
             <td class='num mono'>${fmtIdr(sph.awal)}</td>
             <td class='num mono'>${fmtIdr(sph.final)}</td>
             <td class='num mono'>${fmtPct(efficiency)}</td>
-            <td class='project-row-actions'><span class='project-duration'>${durationDays(project)} hari</span><button type='button' class='mini-btn' data-workflow-quick='${escAttr(project.id)}'>Quick Update</button><span class='project-open-indicator'>${expanded ? 'Tutup detail ↑' : 'Buka detail ↓'}</span></td>
+            <td>${ageCell}</td>
+            <td class='project-row-actions'>
+              <button type='button' class='mini-btn' data-workflow-quick='${escAttr(project.id)}'>Quick Update</button>
+              <span class='project-open-indicator'>${expanded ? 'Tutup detail ↑' : 'Buka detail ↓'}</span>
+            </td>
           </tr>`;
-        return row + (expanded ? `<tr class='project-detail-row'><td colspan='8'>${renderProjectDetail(project)}</td></tr>` : '');
+        return row + (expanded ? `<tr class='project-detail-row'><td colspan='9'>${renderProjectDetail(project)}</td></tr>` : '');
       }).join('');
     }
+
+    const sortLabel = {
+      newest: 'Terbaru dibuat',
+      oldest: 'Terlama dibuat',
+      age: 'Usia proyek terpanjang',
+      rfs: 'Target RFS terdekat'
+    }[queueSort] || 'Terbaru dibuat';
 
     return `
       <section class='projects-workspace' aria-label='Project work queue'>
         <div class='projects-workspace-head'>
-          <div><div class='projects-eyebrow'>MATERIAL &amp; SERVICES</div><h2>Project Work Queue</h2><p>Temukan project yang perlu ditinjau dan lanjutkan tindakan dari satu tempat.</p></div>
+          <div>
+            <div class='projects-eyebrow'>MATERIAL &amp; SERVICES</div>
+            <h2>Project Work Queue</h2>
+            <p>Antrean diurutkan berdasarkan tanggal dibuat terbaru. Gunakan kategori untuk memisahkan pekerjaan dan tindakan.</p>
+          </div>
           <button class='btn-primary' id='btn-new-project'>+ Project baru</button>
         </div>
         ${workflowQueueError ? `<div class='project-queue-warning' role='status'><span>${escAttr(workflowQueueError)}</span><button type='button' class='mini-btn' id='project-queue-retry'>Coba muat ulang</button></div>` : ''}
         ${workflowQueueTruncated ? `<div class='project-queue-warning' role='status'>Daftar detail waiting dibatasi 2.000 record. Angka ringkasan tetap menghitung seluruh data.</div>` : ''}
-        <div class='project-queue-summary' aria-label='Ringkasan project'>
-          <div class='project-summary-item'><span>Total Projects</span><strong>${total}</strong></div>
-          <div class='project-summary-item'><span>Active</span><strong>${active}</strong></div>
-          <div class='project-summary-item'><span>No Update</span><strong>${waiting}</strong></div>
-          <div class='project-summary-item'><span>Closed</span><strong>${closed}</strong></div>
+
+        <div class='project-queue-summary' aria-label='Sinyal tindakan'>
+          <div class='project-summary-item'>
+            <span>Follow-up jatuh tempo</span>
+            <strong class='queue-metric-due'>${metricValue(due)}</strong>
+            <small>Jadwal hari ini atau sudah lewat</small>
+          </div>
+          <div class='project-summary-item'>
+            <span>Menunggu 8–13 hari</span>
+            <strong class='queue-metric-warning'>${metricValue(warningBand)}</strong>
+            <small>Perlu ditindaklanjuti</small>
+          </div>
+          <div class='project-summary-item'>
+            <span>Menunggu ≥14 hari</span>
+            <strong class='queue-metric-critical'>${metricValue(critical)}</strong>
+            <small>Prioritas eskalasi</small>
+          </div>
         </div>
+
         <div class='panel project-register-panel'>
-          <div class='project-register-toolbar'><div class='project-queue-tabs' role='group' aria-label='Filter project'>${tabs}</div>
+          <div class='project-register-toolbar'>
+            <div class='project-queue-tabs' role='group' aria-label='Kategori antrean project'>${tabs}</div>
             <div class='project-register-controls'>
-              <label class='project-search'><span aria-hidden='true'>⌕</span><input id='project-search' type='search' value='${escAttr(searchQuery)}' placeholder='Cari project, pemohon, atau lead…' autocomplete='off' aria-label='Cari project'></label>
-              <select id='f-priority' aria-label='Filter prioritas'><option value='all'>Semua prioritas</option><option value='Urgent'>Urgent</option><option value='High'>High</option><option value='Medium'>Medium</option></select>
-              <select id='f-status' aria-label='Filter status'><option value='all'>Semua workflow</option><option value='ongoing'>Ongoing</option><option value='no_update'>No Update</option><option value='win'>Win</option><option value='lose'>Lose</option></select>
+              <label class='project-search'>
+                <span aria-hidden='true'>⌕</span>
+                <input id='project-search' type='search' value='${escAttr(searchQuery)}' placeholder='Cari nama project, pemohon, departemen, atau lead…' autocomplete='off' aria-label='Cari project'>
+              </label>
+              <label class='project-control-field'>
+                <span>Prioritas</span>
+                <select id='f-priority' aria-label='Filter prioritas'>
+                  <option value='all'>Semua prioritas</option>
+                  <option value='Urgent'>Urgent</option>
+                  <option value='High'>High</option>
+                  <option value='Medium'>Medium</option>
+                </select>
+              </label>
+              <label class='project-control-field project-sort-field'>
+                <span>Urutkan</span>
+                <select id='project-sort' aria-label='Urutkan project'>
+                  <option value='newest' ${queueSort === 'newest' ? 'selected' : ''}>Terbaru dibuat</option>
+                  <option value='oldest' ${queueSort === 'oldest' ? 'selected' : ''}>Terlama dibuat</option>
+                  <option value='age' ${queueSort === 'age' ? 'selected' : ''}>Usia proyek terpanjang</option>
+                  <option value='rfs' ${queueSort === 'rfs' ? 'selected' : ''}>Target RFS terdekat</option>
+                </select>
+              </label>
             </div>
           </div>
-          <div class='project-register-result'><strong>${filtered.length}</strong> dari <strong>${total}</strong> project ditampilkan</div>
-          <div class='panel-body project-register-table-wrap'><table class='project-register-table'>
-            <thead><tr><th>Project</th><th>Pemohon</th><th>Status / Workflow</th><th>Tahap Pipeline</th><th class='num'>SPH Awal</th><th class='num'>SPH Final</th><th class='num'>Efficiency</th><th>Durasi / Aksi</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table></div>
+          <div class='project-register-result'>
+            <span><strong>${filtered.length}</strong> dari <strong>${total}</strong> project</span>
+            <span>Urutan: <strong>${escAttr(sortLabel)}</strong></span>
+          </div>
+          <div class='panel-body project-register-table-wrap'>
+            <table class='project-register-table'>
+              <thead><tr>
+                <th>Project</th>
+                <th>Pemohon</th>
+                <th>EWS / Workflow</th>
+                <th>Tahap Pipeline</th>
+                <th class='num'>SPH Awal</th>
+                <th class='num'>SPH Final</th>
+                <th class='num'>Efficiency</th>
+                <th>Usia / Lead Time</th>
+                <th>Aksi</th>
+              </tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
         </div>
       </section>`;
   }
@@ -413,6 +601,8 @@
     document.querySelectorAll('[data-project-queue]').forEach(button => {
       button.onclick = () => { queueFilter = button.dataset.projectQueue || 'all'; render(); };
     });
+    const sort = document.getElementById('project-sort');
+    if (sort) sort.onchange = () => { queueSort = sort.value || 'newest'; render(); };
     const search = document.getElementById('project-search');
     if (search) {
       search.oninput = () => {
