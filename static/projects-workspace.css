@@ -44,14 +44,14 @@
 
 /* Seven-column register. Keep one compact commercial column instead of splitting SPH into three wide columns. */
 .project-register-table-wrap{overflow-x:auto}
-.project-register-table{width:100%;min-width:1080px;table-layout:fixed;border-collapse:collapse}
-.project-register-table .col-project{width:21%}
-.project-register-table .col-owner{width:15%}
-.project-register-table .col-status{width:23%}
-.project-register-table .col-pipeline{width:12%}
-.project-register-table .col-commercial{width:15%}
-.project-register-table .col-age{width:10%}
-.project-register-table .col-actions{width:130px}
+.project-register-table{width:100%;min-width:1225px;table-layout:fixed;border-collapse:collapse}
+.project-register-table .col-project{width:210px}
+.project-register-table .col-owner{width:150px}
+.project-register-table .col-status{width:270px}
+.project-register-table .col-pipeline{width:140px}
+.project-register-table .col-commercial{width:180px}
+.project-register-table .col-age{width:150px}
+.project-register-table .col-actions{width:125px}
 .project-register-table th{padding:11px 10px;background:#F4F7FB;color:#64748B;border-bottom:1px solid #DCE4EE;font-size:9px;font-weight:800;letter-spacing:.045em;text-align:left;text-transform:uppercase;white-space:normal;vertical-align:bottom}
 .project-register-table td{padding:11px 10px;border-bottom:1px solid #EEF2F6;color:#334155;font-size:10.5px;line-height:1.4;vertical-align:top;overflow-wrap:anywhere}
 .project-register-table tr.proj-row{cursor:default;transition:background .12s ease}
