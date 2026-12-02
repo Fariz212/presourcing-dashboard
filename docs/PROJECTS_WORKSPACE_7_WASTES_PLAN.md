@@ -63,3 +63,50 @@ This work redesigns the Presourcing **Projects** workspace only.
 - Existing projects, SoW, BoQ, Item, SPH, PIC, documents, and workflow history remain intact.
 - No destructive Git operations or broad data resets.
 - UI changes are limited to the Projects tab and its styles/events.
+
+
+## P5 — Complete Projects Workspace refinement
+
+This pass consolidates the register, project detail, workflow panel, and Create/Edit form into one operational experience. It supersedes the earlier incremental visual refinements for the next VPS deployment. The earlier PR #23 code is included in this final package; it is not intended to be deployed separately.
+
+### Final information hierarchy
+
+1. **Action signals:** follow-ups due, waiting 8–13 days, and waiting at least 14 days.
+2. **Single category layer:** All, Action Required, Follow-up Due, Active, Closed. There is no second workflow-status dropdown.
+3. **One criteria row:** search, priority, and explicit sorting.
+4. **One seven-column register:** Project/Priority, Lead/Requester, EWS/Workflow/Next Action, Pipeline, SPH/Efficiency, Project Age/Lead Time, Actions.
+5. **One explicit detail toggle:** Quick Update and Detail are distinct actions; clicking a row is not an ambiguous hidden interaction.
+6. **Expanded workspace:** ownership and commercial summary, workflow context/actions, activity history, documents, SoW/BoQ, then less-frequent Excel/delete actions.
+7. **Create/Edit form:** one scroll region, fixed header/footer, progressive nested SoW → BoQ → Item disclosures, with duplicate nested headings removed and existing fields kept in the DOM for the original save pipeline.
+
+### Data semantics
+
+- Default register order is newest project creation date first.
+- Optional ordering is available for oldest creation date, longest project age/closed lead time, nearest Target RFS, longest active waiting age, and most urgent follow-up.
+- Projects without a valid creation date sort after projects with valid dates.
+- Project age is measured from created date to today; closed-project lead time is measured from created date to closed date.
+- No Update waiting age is not inferred from project age. It is computed by PostgreSQL from the active `waiting_since` timestamp and returned as `waiting_elapsed_days`.
+- Follow-up date distance is computed against the Asia/Jakarta calendar date by PostgreSQL and returned as `follow_up_days_delta`.
+- Existing 8-day and 14-day thresholds remain the source of truth. The warning band is 8–13 days; the critical band begins at 14 days.
+- EWS/Target RFS state and workflow lifecycle are displayed as distinct concepts.
+- Project creation dates are currently stored as dates without a creation timestamp. Same-day ordering cannot be reconstructed more precisely without a separately approved data migration.
+
+### 7 Wastes coverage
+
+| Waste | Final control |
+|---|---|
+| Waiting | Server-authoritative waiting age, due-date delta, actionable signals, and explicit next action |
+| Motion | Quick Update at row level; follow-up/response actions in the workflow panel |
+| Transportation | Lead/requester, state, next action, pipeline and commercial context remain in the same project row |
+| Overprocessing | Remove duplicated workflow filter, duplicated metrics, repeated Quick Update, and repeated nested form headings |
+| Inventory | Category views, priority filter, search, and explicit ordering reduce scanning of unrelated work |
+| Defects | Separate EWS from workflow; distinct project age vs waiting age; server-side age semantics and activity history retained |
+| Overproduction | Decision-critical fields first; documents, BoQ detail, activity history and infrequent destructive actions disclosed progressively |
+
+### Validation required before the consolidated VPS deployment
+
+- Backend integration tests validate server-authoritative waiting age and Jakarta follow-up day delta.
+- Node behavior tests validate newest/oldest ordering, missing dates, lead time, follow-up urgency, waiting-age ordering, and EWS states.
+- JavaScript syntax and CSS structure checks pass.
+- Browser acceptance checks the whole Projects flow in one session: category + priority + search + sort combinations, row actions, project detail, workflow follow-up/response, Create/Edit, add/remove SoW/BoQ/Item, and preservation of all existing SPH/PIC/document/Excel operations.
+- Overview, Team & Load, Leasing, their reports/calculations, and database schema remain outside the scope of this refinement.
