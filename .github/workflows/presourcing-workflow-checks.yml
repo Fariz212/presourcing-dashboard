@@ -57,3 +57,4 @@ jobs:
           node --check static/project-workflow.js
           node --check static/script.js
           node --check static/projects-workspace.js
+          node --test tests/projects-workspace-logic.test.cjs
