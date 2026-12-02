@@ -247,10 +247,23 @@ function isClosedProject(project){ return project.status === 'win' || project.st
 function isActiveProject(project){ return project.status === 'ongoing' || project.status === 'no_update'; }
 function dateAgeDays(value){
   if(!value) return null;
-  const date = new Date(String(value).slice(0,10) + 'T00:00:00');
-  if(Number.isNaN(date.getTime())) return null;
+  const parsed = new Date(value);
+  if(Number.isNaN(parsed.getTime())) return null;
+  const date = new Date(parsed.getFullYear(),parsed.getMonth(),parsed.getDate());
   const today = new Date(todayStr() + 'T00:00:00');
   return Math.max(0, Math.floor((today - date) / 86400000));
+}
+function formatLocalDate(value){
+  if(!value) return '—';
+  const date=new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value).slice(0,10) : date.toLocaleDateString('id-ID');
+}
+function formatLocalDateTime(value){
+  if(!value) return '—';
+  const date=new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString('id-ID',{
+    day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+  });
 }
 function waitingAgeDays(project){ return project.status === 'no_update' ? dateAgeDays(project.waiting && project.waiting.since) : null; }
 function stagnationDays(project){ return dateAgeDays(project.lastActivityAt || project.updatedAt); }
@@ -446,7 +459,7 @@ function renderProjects(){
               const agingText=p.status==='no_update' ? (age==null?'—':age+'d waiting') : (age==null?'—':age+'d idle');
               const level=p.status==='no_update' ? (age!=null&&age>14?'critical':age!=null&&age>7?'warning':'normal') : stagnationLevel(p);
               const context=p.status==='no_update' ? `${waitingForLabel(waiting.waitingFor)} · ${stageLabel(waiting.stage)}` : '—';
-              const last=waiting.lastFollowUpAt ? String(waiting.lastFollowUpAt).slice(0,10) : '—';
+              const last=formatLocalDate(waiting.lastFollowUpAt);
               const next=waiting.nextFollowUpAt || '—';
               return `<tr class="proj-row" data-open="${escAttr(p.id)}">
                 <td><strong>${escHtml(p.name)}</strong><div class="note">${escHtml(p.leadId||'No lead')}</div></td>
@@ -506,7 +519,7 @@ function renderActivityHistory(projectId){
     } else if(a.activity_type==='follow_up_recorded'){
       detail=payload.note || (payload.next_follow_up_at ? `Next follow-up: ${payload.next_follow_up_at}` : 'Follow-up logged');
     }
-    return `<div class="activity-row"><div class="activity-date mono">${escHtml(String(a.created_at||'').replace('T',' ').slice(0,16))}</div><div><strong>${escHtml(activityTypeLabel(a.activity_type))}</strong>${detail?`<div class="note">${escHtml(detail)}</div>`:''}</div></div>`;
+    return `<div class="activity-row"><div class="activity-date mono">${escHtml(formatLocalDateTime(a.created_at))}</div><div><strong>${escHtml(activityTypeLabel(a.activity_type))}</strong>${detail?`<div class="note">${escHtml(detail)}</div>`:''}</div></div>`;
   }).join('')}</div>`;
 }
 
@@ -527,8 +540,8 @@ function renderProjectDetail(p){
       </div>
       <div class="quick-context">
         <span>Status: ${tagStatus(p.status)}</span>
-        ${p.status==='no_update' ? `<span>Waiting for: <strong>${escHtml(waitingForLabel(waiting.waitingFor))}</strong></span><span>Stage: <strong>${escHtml(stageLabel(waiting.stage))}</strong></span><span>Since: <strong>${escHtml(waiting.since||'—')}</strong></span><span>Last follow-up: <strong>${escHtml(waiting.lastFollowUpAt||'—')}</strong></span>` : ''}
-        <span>Last activity: <strong>${escHtml(String(p.lastActivityAt||p.updatedAt||p.createdAt||'—').replace('T',' ').slice(0,16))}</strong></span>
+        ${p.status==='no_update' ? `<span>Waiting for: <strong>${escHtml(waitingForLabel(waiting.waitingFor))}</strong></span><span>Stage: <strong>${escHtml(stageLabel(waiting.stage))}</strong></span><span>Since: <strong>${escHtml(formatLocalDateTime(waiting.since))}</strong></span><span>Last follow-up: <strong>${escHtml(waiting.lastFollowUpAt||'—')}</strong></span>` : ''}
+        <span>Last activity: <strong>${escHtml(formatLocalDateTime(p.lastActivityAt||p.updatedAt))}</strong></span>
       </div>
       ${historyOpenProjectId===p.id ? `<div class="history-panel"><h3>Activity History</h3>${renderActivityHistory(p.id)}</div>` : ''}
       ${(p.sows||[]).length ? (p.sows||[]).map(sow=>`
