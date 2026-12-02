@@ -3,6 +3,7 @@ import unittest
 from presourcing_workflow import (
     validate_follow_up_payload,
     validate_quick_update_payload,
+    sync_project_status_changes,
 )
 
 
@@ -57,6 +58,52 @@ class FollowUpValidationTests(unittest.TestCase):
                 "note": "Update.",
                 "next_follow_up_at": "04/12/2026",
             })
+
+
+class _CursorStub:
+    def __init__(self, waiting_context=None):
+        self.waiting_context = waiting_context
+        self.statements = []
+
+    def execute(self, statement, params=None):
+        self.statements.append((statement, params))
+
+    def fetchone(self):
+        return self.waiting_context
+
+
+class StatusSyncTests(unittest.TestCase):
+    def test_direct_no_update_without_waiting_context_is_rejected(self):
+        cursor = _CursorStub()
+        incoming = [{"id": "p-1", "status": "no_update"}]
+        current = [{"id": "p-1", "status": "ongoing"}]
+
+        result = sync_project_status_changes(cursor, current, incoming, "tester")
+
+        self.assertEqual(result["code"], "NO_UPDATE_CONTEXT_REQUIRED")
+        self.assertEqual(incoming[0]["status"], "no_update")
+        self.assertEqual(len(cursor.statements), 1)
+
+    def test_transition_to_win_sets_jakarta_closed_date(self):
+        cursor = _CursorStub()
+        incoming = [{"id": "p-1", "status": "win", "closedAt": None}]
+        current = [{"id": "p-1", "status": "ongoing", "closedAt": None}]
+
+        result = sync_project_status_changes(cursor, current, incoming, "tester")
+
+        self.assertIsNone(result)
+        self.assertRegex(incoming[0]["closedAt"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertEqual(len(cursor.statements), 2)
+
+    def test_reopening_closed_project_clears_closed_date(self):
+        cursor = _CursorStub()
+        incoming = [{"id": "p-1", "status": "ongoing", "closedAt": "2026-11-30"}]
+        current = [{"id": "p-1", "status": "win", "closedAt": "2026-11-30"}]
+
+        result = sync_project_status_changes(cursor, current, incoming, "tester")
+
+        self.assertIsNone(result)
+        self.assertIsNone(incoming[0]["closedAt"])
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 import json
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from flask import jsonify, request, session
 from psycopg2.extras import RealDictCursor
@@ -179,7 +180,7 @@ def sync_project_status_changes(cursor, current_projects, incoming_projects, act
             incoming["closedAt"] = None
         elif previous_status not in closed_statuses and incoming_status in closed_statuses:
             if not str(incoming.get("closedAt") or "").strip():
-                incoming["closedAt"] = date.today().isoformat()
+                incoming["closedAt"] = datetime.now(ZoneInfo("Asia/Jakarta")).date().isoformat()
 
     return None
 
@@ -224,7 +225,7 @@ def register_presourcing_workflow_routes(app, get_db_connection, has_ms_access):
             UPDATE public.projects
             SET status = %s,
                 closed_at = CASE
-                    WHEN %s IN ('win', 'lose') THEN COALESCE(NULLIF(closed_at, ''), CURRENT_DATE::text)
+                    WHEN %s IN ('win', 'lose') THEN COALESCE(NULLIF(closed_at, ''), (NOW() AT TIME ZONE 'Asia/Jakarta')::date::text)
                     ELSE NULL
                 END
             WHERE id = %s

@@ -1,6 +1,6 @@
 // Project workflow UI. Loaded before static/script.js so the dashboard can call these helpers.
 const workflowCache = new Map();
-const workflowRequests = new Set();
+const workflowRequests = new Map();
 
 function workflowLabel(value, labels) {
   return labels[value] || String(value || '—').replaceAll('_', ' ');
@@ -18,21 +18,26 @@ function workflowDate(value, includeTime = true) {
 function loadProjectWorkflow(projectId) {
   const id = String(projectId);
   if (workflowCache.has(id) || workflowRequests.has(id)) return;
-  workflowRequests.add(id);
+  const requestToken = {};
+  workflowRequests.set(id, requestToken);
   fetch(`/api/presourcing/projects/${encodeURIComponent(id)}/workflow`, { cache: 'no-store' })
     .then(async response => {
       const result = await response.json().catch(() => ({}));
       if (!response.ok || result.success !== true) {
         throw new Error(result.message || `Gagal memuat aktivitas (HTTP ${response.status}).`);
       }
+      if (workflowRequests.get(id) !== requestToken) return;
       workflowCache.set(id, result);
       if (activeTab === 'projects' && String(openProjectId) === id) render();
     })
     .catch(error => {
+      if (workflowRequests.get(id) !== requestToken) return;
       workflowCache.set(id, { load_error: error.message || 'Riwayat belum tersedia.' });
       if (activeTab === 'projects' && String(openProjectId) === id) render();
     })
-    .finally(() => workflowRequests.delete(id));
+    .finally(() => {
+      if (workflowRequests.get(id) === requestToken) workflowRequests.delete(id);
+    });
 }
 
 function renderProjectWorkflowHtml(project) {
@@ -64,6 +69,7 @@ function renderProjectWorkflowHtml(project) {
         <div><small style="color:var(--text-muted);">Waiting Stage</small><div style="font-weight:600;">${workflowLabel(context.waiting_stage, stageLabels)}</div></div>
         <div><small style="color:var(--text-muted);">Waiting For</small><div style="font-weight:600;">${waitingFor}</div></div>
         <div><small style="color:var(--text-muted);">Waiting Since</small><div style="font-weight:600;">${workflowDate(context.waiting_since)}</div></div>
+        <div><small style="color:var(--text-muted);">Last Follow-up</small><div style="font-weight:600;">${workflowDate(context.last_follow_up_at)}</div></div>
         <div><small style="color:var(--text-muted);">Next Follow-up</small><div style="font-weight:600;">${workflowDate(context.next_follow_up_at, false)}</div></div>
       </div>
       <div style="font-size:12px;color:${warningColor};font-weight:600;margin-top:8px;">${warningText}${age == null ? '' : ` (${age} hari)`}</div>
