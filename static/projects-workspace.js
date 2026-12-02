@@ -266,6 +266,51 @@
     return labels[value] || 'Medium';
   }
 
+  let workflowQueue = new Map();
+  let workflowQueueSummary = { action_required_count: 0, follow_up_due_count: 0, critical_count: 0, warning_count: 0 };
+  let workflowQueueLoaded = false;
+  let workflowQueueError = '';
+  let workflowQueueTruncated = false;
+  let workflowQueuePromise = null;
+
+  function refreshWorkflowQueue(force = false) {
+    if (workflowQueuePromise) return workflowQueuePromise;
+    if (workflowQueueLoaded && !force) return Promise.resolve(true);
+    workflowQueueError = '';
+    workflowQueueTruncated = false;
+    workflowQueuePromise = fetch('/api/presourcing/workflow-queue', { cache: 'no-store' })
+      .then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true) {
+          throw new Error(result.message || ('Workflow queue unavailable (HTTP ' + response.status + ').'));
+        }
+        workflowQueue = new Map((Array.isArray(result.items) ? result.items : []).map(item => [String(item.project_id), item]));
+        workflowQueueSummary = result.summary || workflowQueueSummary;
+        workflowQueueLoaded = true;
+        workflowQueueTruncated = Boolean(result.has_more);
+        workflowQueueError = '';
+        if (typeof activeTab !== 'undefined' && activeTab === 'projects') render();
+        return true;
+      })
+      .catch(error => {
+        workflowQueueError = error.message || 'Gagal memuat ringkasan follow-up.';
+        workflowQueueLoaded = false;
+        if (typeof activeTab !== 'undefined' && activeTab === 'projects') render();
+        return false;
+      })
+      .finally(() => { workflowQueuePromise = null; });
+    return workflowQueuePromise;
+  }
+
+  function waitingForLabel(item) {
+    const labels = {
+      presales: 'Presales', sales: 'Sales', customer: 'Customer',
+      internal_presourcing: 'Internal Presourcing',
+      other: item && item.waiting_for_other ? item.waiting_for_other : 'Other'
+    };
+    return item ? (labels[item.waiting_for] || 'Pihak belum diketahui') : '';
+  }
+
   function queueMatches(project) {
     if (queueFilter === 'action_required') return project.status === 'no_update';
     if (queueFilter === 'follow_up_due') {
