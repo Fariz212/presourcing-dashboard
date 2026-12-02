@@ -160,3 +160,28 @@ test('legacy project form sync does not overwrite old SPH totals when unit field
   assert.match(scriptSource, /if \(unitPrice != null\) item\.sphAwal = calculateUiSphTotal/);
   assert.match(scriptSource, /if \(unitPrice != null\) item\.sphFinal = calculateUiSphTotal/);
 });
+
+test('Projects detail Edit Project button has a delegated click route', () => {
+  assert.match(source, /data-project-edit-open/);
+  assert.match(source, /document\.addEventListener\('click', event =>/);
+  assert.match(source, /openProjectModal\(project\.id\)/);
+});
+
+test('nested PIC selection keeps the matching SoW, BoQ and Item open', () => {
+  assert.match(source, /document\.querySelectorAll\('\[data-pic\]'\)/);
+  assert.match(source, /return \{ type: 'item', si, bi, ii \}/);
+  assert.match(source, /pending && pending\.type === 'item' && pending\.si === si && pending\.bi === bi && pending\.ii === ii/);
+});
+
+test('item editor saves only after saveAll succeeds and keeps draft on failure', () => {
+  assert.match(source, /const saved = await saveAll\(\);/);
+  assert.match(source, /if \(!saved\) \{/);
+  assert.match(source, /projects\[projectIndex\] = before/);
+  assert.match(source, /Belum tersimpan\. Draft tetap disimpan di editor ini/);
+});
+
+test('item deletion requires explicit confirmation', () => {
+  assert.match(source, /Hapus item '/);
+  assert.match(source, /deleteProjectItemFromEditor/);
+  assert.match(source, /window\.confirm\("Hapus item '/);
+});
