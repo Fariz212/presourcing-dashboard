@@ -104,7 +104,6 @@
       </section>`;
   }
 
-  const baseRenderProjectDetail = renderProjectDetail;
   function renderProjectDetail(project) {
     const id = escAttr(project.id);
     const pics = uniquePicsInProject(project);
@@ -166,7 +165,7 @@
         </div>
         <div class='pw-workflow'>${workflowHtml}</div>
         <section class='pw-section'>
-          <div class='pw-section-heading'><div><h4>Commercial Documents</h4><p>${docs.length} dokumen pembanding tersimpan</p></div><button class='mini-btn' type='button' onclick='event.stopPropagation();openUploadPembandingModal("${id}")'>+ Upload</button></div>
+          <div class='pw-section-heading'><div><h4>Commercial Documents</h4><p>${docs.length} dokumen pembanding tersimpan</p></div><button class='mini-btn' type='button' data-pw-upload='${id}'>+ Upload</button></div>
           <details class='pw-disclosure'><summary>Dokumen SPH Pembanding <span>${docs.length} file</span></summary><div class='pw-disclosure-content'>${docsRows}</div></details>
         </section>
         <section class='pw-section'>
@@ -174,9 +173,9 @@
           <details class='pw-disclosure'><summary>Lihat detail Scope of Work dan Bill of Quantity <span>${itemCount} item</span></summary><div class='pw-disclosure-content pw-scope-content'>${scopeContent}${project.sphMode === 'project' ? `<div class='note'>SPH dicatat di level total project, tidak dipecah per item.</div>` : ''}</div></details>
         </section>
         <details class='pw-more-actions'><summary>More project actions</summary><div class='pw-more-actions-content'>
-          <button class='mini-btn' type='button' onclick='event.stopPropagation();downloadRevisionTemplate("${id}")'>Template Revisi</button>
-          <button class='mini-btn' type='button' onclick='event.stopPropagation();triggerRevisiBoq("${id}")'>Revisi Excel BoQ</button>
-          <button class='mini-btn' type='button' onclick='event.stopPropagation();downloadProjectReport("${id}")'>Download Excel</button>
+          <button class='mini-btn' type='button' data-pw-template='${id}'>Template Revisi</button>
+          <button class='mini-btn' type='button' data-pw-revise='${id}'>Revisi Excel BoQ</button>
+          <button class='mini-btn' type='button' data-pw-report='${id}'>Download Excel</button>
           <button class='mini-btn danger' type='button' data-delete-project='${id}'>Hapus Project</button>
         </div></details>
       </div>`;
@@ -186,6 +185,18 @@
 
   window.wireEvents = function () {
     baseWireEvents();
+    document.querySelectorAll('[data-pw-upload]').forEach(button => {
+      button.onclick = event => { event.stopPropagation(); openUploadPembandingModal(button.dataset.pwUpload); };
+    });
+    document.querySelectorAll('[data-pw-template]').forEach(button => {
+      button.onclick = event => { event.stopPropagation(); downloadRevisionTemplate(button.dataset.pwTemplate); };
+    });
+    document.querySelectorAll('[data-pw-revise]').forEach(button => {
+      button.onclick = event => { event.stopPropagation(); triggerRevisiBoq(button.dataset.pwRevise); };
+    });
+    document.querySelectorAll('[data-pw-report]').forEach(button => {
+      button.onclick = event => { event.stopPropagation(); downloadProjectReport(button.dataset.pwReport); };
+    });
     document.querySelectorAll('[data-project-queue]').forEach(button => {
       button.onclick = () => { queueFilter = button.dataset.projectQueue || 'all'; render(); };
     });
