@@ -485,16 +485,31 @@ function activityTypeLabel(type){
     response_received:'Response received'
   })[type] || String(type||'Activity').replaceAll('_',' ');
 }
+function statusLabel(status){
+  return ({ongoing:'Ongoing',no_update:'No Update',win:'Win',lose:'Lose'})[status] || status || '—';
+}
 function renderActivityHistory(projectId){
   const rows=activities.filter(a=>a.project_id===projectId)
     .sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).reverse().slice(0,30);
   if(!rows.length) return '<div class="empty">Belum ada activity history untuk project ini.</div>';
   return `<div class="activity-history">${rows.map(a=>{
     const payload=a.payload||{};
-    const detail=payload.note || payload.reason || (payload.waiting_for ? 'Waiting for '+waitingForLabel(payload.waiting_for) : '');
+    let detail=payload.note || payload.reason || '';
+    if(a.activity_type==='status_changed'){
+      detail=`${statusLabel(payload.from)} → ${statusLabel(payload.to)}`;
+    } else if(a.activity_type==='no_update_started'){
+      detail=[waitingForLabel(payload.waiting_for),stageLabel(payload.stage),payload.reason].filter(Boolean).join(' · ');
+    } else if(a.activity_type==='waiting_context_changed'){
+      detail=`${waitingForLabel(payload.previous_waiting_for)} → ${waitingForLabel(payload.waiting_for)} · ${stageLabel(payload.stage)}`;
+    } else if(a.activity_type==='response_received' && payload.previous_waiting){
+      detail=`Response received from ${waitingForLabel(payload.previous_waiting.waitingFor)}`;
+    } else if(a.activity_type==='follow_up_recorded'){
+      detail=payload.note || (payload.next_follow_up_at ? `Next follow-up: ${payload.next_follow_up_at}` : 'Follow-up logged');
+    }
     return `<div class="activity-row"><div class="activity-date mono">${escHtml(String(a.created_at||'').replace('T',' ').slice(0,16))}</div><div><strong>${escHtml(activityTypeLabel(a.activity_type))}</strong>${detail?`<div class="note">${escHtml(detail)}</div>`:''}</div></div>`;
   }).join('')}</div>`;
 }
+
 function renderProjectDetail(p){
   const uniq = uniquePicsInProject(p);
   const waiting=p.waiting||{};
