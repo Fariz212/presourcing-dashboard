@@ -309,6 +309,8 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
         item = body["items"][0]
         self.assertEqual(item["project_id"], "project-1")
         self.assertTrue(item["follow_up_due"])
+        self.assertGreaterEqual(item["waiting_elapsed_days"], 15)
+        self.assertLess(item["follow_up_days_delta"], 0)
         self.assertEqual(item["stagnation_level"], "critical")
         self.assertNotIn("note", item)
         self.assertNotIn("actor_username", item)
@@ -322,6 +324,34 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
         self.assertEqual(empty_response.status_code, 200)
         self.assertEqual(empty_response.get_json()["summary"]["action_required_count"], 0)
         self.assertEqual(empty_response.get_json()["items"], [])
+
+    def test_workflow_queue_returns_server_authoritative_age_and_due_day(self):
+        self._login()
+        self._quick_update(
+            waiting_stage="before_rfi",
+            waiting_for="sales",
+        )
+        with self.connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE public.project_waiting_context
+                SET waiting_since = NOW() - INTERVAL '10 days 5 hours',
+                    next_follow_up_at = (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+                WHERE project_id = 'project-1' AND ended_at IS NULL
+                """
+            )
+
+        response = self.client.get("/api/presourcing/workflow-queue")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        item = body["items"][0]
+        self.assertGreaterEqual(item["waiting_elapsed_days"], 10)
+        self.assertLess(item["waiting_elapsed_days"], 14)
+        self.assertEqual(item["follow_up_days_delta"], 0)
+        self.assertTrue(item["follow_up_due"])
+        self.assertEqual(item["stagnation_level"], "warning")
+        self.assertEqual(body["summary"]["warning_count"], 1)
+        self.assertEqual(body["summary"]["critical_count"], 0)
 
     def test_workflow_get_returns_activity_and_active_waiting_context(self):
         self._login()
