@@ -267,16 +267,15 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
         )
         self.assertEqual(anonymous_response.status_code, 401)
 
+        anonymous_queue_response = self.client.get("/api/presourcing/workflow-queue")
+        self.assertEqual(anonymous_queue_response.status_code, 401)
+
         self._login(role="buyer")
         denied_response = self.client.get(
             "/api/presourcing/projects/project-1/workflow"
         )
         self.assertEqual(denied_response.status_code, 403)
 
-        anonymous_queue_response = self.client.get("/api/presourcing/workflow-queue")
-        self.assertEqual(anonymous_queue_response.status_code, 401)
-
-        self._login(role="buyer")
         denied_queue_response = self.client.get("/api/presourcing/workflow-queue")
         self.assertEqual(denied_queue_response.status_code, 403)
 
