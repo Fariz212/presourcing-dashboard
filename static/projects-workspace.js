@@ -524,16 +524,16 @@
       sow.querySelector('.sow-index')?.remove();
       const boqBlocks = Array.from(sow.children).filter(node => node.classList && node.classList.contains('boq-block'));
       const sowItemCount = boqBlocks.reduce((sum, boq) => sum + Array.from(boq.children).filter(node => node.classList && node.classList.contains('item-block')).length, 0);
-      const sowOpen = si === 0 || (pending && pending.si === si);
+      const sowOpen = pending ? pending.si === si : si === 0;
 
       boqBlocks.forEach((boq, bi) => {
         const boqName = boq.querySelector('.boq-name')?.value.trim() || 'BoQ belum dinamai';
         boq.querySelector('.boq-number')?.remove();
         const itemBlocks = Array.from(boq.children).filter(node => node.classList && node.classList.contains('item-block'));
-        const activeSow = si === 0 || (pending && pending.si === si);
-        const isPendingBoq = pending && pending.type === 'boq' && pending.si === si && pending.bi === bi;
-        const isPendingItem = pending && pending.type === 'item' && pending.si === si && pending.bi === bi;
-        const boqOpen = (activeSow && bi === 0) || Boolean(isPendingBoq) || Boolean(isPendingItem);
+        const shouldOpenSowFirstBoq = pending && pending.type === 'sow' && pending.si === si && bi === 0;
+        const boqOpen = pending
+          ? (pending.si === si && pending.bi === bi) || shouldOpenSowFirstBoq
+          : si === 0 && bi === 0;
 
         itemBlocks.forEach((item, ii) => {
           const product = item.querySelector('.it-product')?.value.trim() || 'Item belum diisi';
@@ -548,6 +548,31 @@
           const isInitialItem = !pending && si === 0 && bi === 0 && ii === 0;
           const itemOpen = Boolean(isInitialItem || isFirstNewBranchItem ||
             (pending && pending.type === 'item' && pending.si === si && pending.bi === bi && pending.ii === ii));
+
+          const awalInput = item.querySelector('.it-awal-unit');
+          const finalInput = item.querySelector('.it-final-unit');
+          if (awalInput && modal && modal.data && modal.data.sows[si]?.boqs[bi]?.items[ii]) {
+            const sourceItem = modal.data.sows[si].boqs[bi].items[ii];
+            if (sourceItem.sphAwalUnit == null && sourceItem.sphAwal != null) {
+              const field = awalInput.closest('.field');
+              if (field && !field.querySelector('.pw-legacy-price-note')) {
+                const note = document.createElement('small');
+                note.className = 'pw-legacy-price-note';
+                note.textContent = 'Total tersimpan dari data lama. Dibiarkan kosong = nilai tetap dipertahankan.';
+                field.appendChild(note);
+              }
+            }
+            if (finalInput && sourceItem.sphFinalUnit == null && sourceItem.sphFinal != null) {
+              const field = finalInput.closest('.field');
+              if (field && !field.querySelector('.pw-legacy-price-note')) {
+                const note = document.createElement('small');
+                note.className = 'pw-legacy-price-note';
+                note.textContent = 'Total tersimpan dari data lama. Dibiarkan kosong = nilai tetap dipertahankan.';
+                field.appendChild(note);
+              }
+            }
+          }
+
           const itemDetails = formDisclosure('pw-form-item', 'Item ' + (ii + 1), product, meta, item, itemOpen);
           boq.insertBefore(itemDetails, item);
         });
@@ -576,6 +601,11 @@
   }
 
   window.projectModalHtml = function (project, isNew) {
+    if (modal && modal.type === 'project' && modal.data !== trackedProjectModalData) {
+      trackedProjectModalData = modal.data;
+      projectFormDirty = false;
+      projectFormSaving = false;
+    }
     const template = document.createElement('template');
     template.innerHTML = baseProjectModalHtml(project, isNew).trim();
     const overlay = template.content.querySelector('#ov');
@@ -586,6 +616,11 @@
       if (heading) heading.id = 'pw-project-modal-title';
       modalElement.setAttribute('aria-labelledby', 'pw-project-modal-title');
       applyProjectFormDisclosures(modalElement);
+      const saveButton = modalElement.querySelector('#m-save');
+      if (saveButton && projectFormSaving) {
+        saveButton.disabled = true;
+        saveButton.textContent = 'Menyimpan…';
+      }
     }
     pendingFormDisclosure = null;
     return template.innerHTML;
@@ -595,7 +630,10 @@
     const remember = (element, resolver) => {
       if (!element) return;
       element.addEventListener('click', () => {
-        if (modal && modal.type === 'project') pendingFormDisclosure = resolver();
+        if (modal && modal.type === 'project') {
+          pendingFormDisclosure = resolver();
+          projectFormDirty = true;
+        }
       }, true);
     };
 
@@ -618,7 +656,120 @@
       });
     });
 
+    document.querySelectorAll('[data-pic]').forEach(button => {
+      remember(button, () => {
+        const [si, bi, ii] = button.dataset.pic.split(':').slice(0, 3).map(Number);
+        return { type: 'item', si, bi, ii };
+      });
+    });
+
+    document.querySelectorAll('[data-del-item]').forEach(button => {
+      button.addEventListener('click', event => {
+        const [si, bi, ii] = button.dataset.delItem.split(':').map(Number);
+        const current = modal && modal.data.sows[si]?.boqs[bi]?.items[ii];
+        if (!current || !window.confirm("Hapus item '" + (current.product || 'tanpa nama') + "'?")) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+        const count = modal.data.sows[si].boqs[bi].items.length;
+        pendingFormDisclosure = count > 1
+          ? { type: 'item', si, bi, ii: ii > 0 ? ii - 1 : 0 }
+          : { type: 'boq', si, bi };
+        projectFormDirty = true;
+      }, true);
+    });
+
+    document.querySelectorAll('[data-del-boq]').forEach(button => {
+      button.addEventListener('click', event => {
+        const [si, bi] = button.dataset.delBoq.split(':').map(Number);
+        const current = modal && modal.data.sows[si]?.boqs[bi];
+        if (!current || !window.confirm("Hapus BoQ '" + (current.name || 'tanpa nama') + "' beserta seluruh item di dalamnya?")) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+        pendingFormDisclosure = { type: 'sow', si };
+        projectFormDirty = true;
+      }, true);
+    });
+
+    document.querySelectorAll('[data-del-sow]').forEach(button => {
+      button.addEventListener('click', event => {
+        const si = Number(button.dataset.delSow);
+        const current = modal && modal.data.sows[si];
+        if (!current || !window.confirm("Hapus SoW '" + (current.name || 'tanpa nama') + "' beserta seluruh BoQ dan item di dalamnya?")) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          return;
+        }
+        pendingFormDisclosure = { type: 'sow', si: Math.max(0, si - 1) };
+        projectFormDirty = true;
+      }, true);
+    });
+
     baseWireModalEvents();
+
+    if (modal && modal.type === 'project') {
+      const canDiscard = () => !projectFormDirty ||
+        window.confirm('Ada perubahan Project yang belum disimpan. Tutup tanpa menyimpan?');
+      const wrapClose = (element, shouldClose) => {
+        if (!element || typeof element.onclick !== 'function') return;
+        const original = element.onclick;
+        element.onclick = function (event) {
+          if (!shouldClose(event)) return;
+          if (!canDiscard()) {
+            event.preventDefault();
+            return;
+          }
+          projectFormDirty = false;
+          trackedProjectModalData = null;
+          return original.call(this, event);
+        };
+      };
+      wrapClose(document.getElementById('m-close'), () => true);
+      wrapClose(document.getElementById('m-cancel'), () => true);
+      wrapClose(document.getElementById('ov'), event => event.target === event.currentTarget);
+
+      const saveButton = document.getElementById('m-save');
+      if (saveButton) {
+        saveButton.onclick = async event => {
+          event.preventDefault();
+          if (projectFormSaving || !modal || modal.type !== 'project') return;
+          syncModalData();
+          const data = modal.data;
+          const index = projects.findIndex(project => String(project.id) === String(data.id));
+          const previous = index >= 0 ? projects[index] : null;
+          if (index >= 0) projects[index] = data;
+          else projects.push(data);
+
+          projectFormSaving = true;
+          saveButton.disabled = true;
+          saveButton.textContent = 'Menyimpan…';
+          const saved = await saveAll();
+          projectFormSaving = false;
+
+          if (!saved) {
+            if (index >= 0) projects[index] = previous;
+            else projects = projects.filter(project => String(project.id) !== String(data.id));
+            render();
+            return;
+          }
+
+          const projectId = data.id;
+          const root = document.getElementById('modal-root');
+          if (root) root.innerHTML = '';
+          modal = null;
+          projectFormDirty = false;
+          trackedProjectModalData = null;
+          render();
+          if (projectId && String(openProjectId) === String(projectId)) {
+            workflowCache.delete(String(projectId));
+            loadProjectWorkflow(projectId);
+          }
+        };
+      }
+    }
 
     const updateSummary = (element, selector, fallback) => {
       const details = element.closest(selector);
