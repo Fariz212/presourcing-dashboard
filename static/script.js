@@ -598,7 +598,7 @@ function wireEvents(){
   document.querySelectorAll('[data-quick-update]').forEach(el=>el.onclick=e=>{e.stopPropagation();openQuickUpdate(el.dataset.quickUpdate);});
   document.querySelectorAll('[data-record-followup]').forEach(el=>el.onclick=e=>{e.stopPropagation();openFollowupModal(el.dataset.recordFollowup);});
   document.querySelectorAll('[data-toggle-history]').forEach(el=>el.onclick=e=>{e.stopPropagation();historyOpenProjectId=historyOpenProjectId===el.dataset.toggleHistory?null:el.dataset.toggleHistory;render();});
-  document.querySelectorAll('[data-delete-project]').forEach(el=>el.onclick=e=>{
+  document.querySelectorAll('[data-delete-project]').forEach(el=>el.onclick=async e=>{
     e.stopPropagation();
     if(confirm('Hapus project ini?')){
       const deleted=projects.find(p=>p.id===el.dataset.deleteProject);
