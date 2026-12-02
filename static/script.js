@@ -1914,6 +1914,7 @@ function itemBlockHtml(it, si, bi, ii) {
           <label>SPH Awal / Unit</label>
           <input type="number" class="it-awal-unit" data-path="${path}" value="${it.sphAwalUnit ?? ''}" placeholder="Harga per unit">
           <div style="margin-top:4px; font-size:9.5px; color:#64748B;">Total: <strong data-total-awal="${path}" style="color:#0F172A;">${fmtIdr(awalTotal)}</strong></div>
+          ${it.sphAwalUnit == null && it.sphAwal != null ? '<small class="pw-legacy-price-note">Total tersimpan dari data lama. Dibiarkan kosong = nilai tetap dipertahankan.</small>' : ''}
         </div>
         <div class="field">
           <label>SPH Final / Unit</label>
@@ -1922,6 +1923,7 @@ function itemBlockHtml(it, si, bi, ii) {
             <span>Total: <strong data-total-final="${path}" style="color:#0F172A;">${fmtIdr(finalTotal)}</strong></span>
             <span data-eff-preview="${path}" style="font-weight:700; color:${initEffColor};">${initEff}</span>
           </div>
+          ${it.sphFinalUnit == null && it.sphFinal != null ? '<small class="pw-legacy-price-note">Total tersimpan dari data lama. Dibiarkan kosong = nilai tetap dipertahankan.</small>' : ''}
         </div>
         <div class="field">
           <label>PIC</label>
@@ -1993,12 +1995,16 @@ function syncModalData() {
   syncPathField('.it-notes', (item, value) => { item.notes = value; }); // Sinkronisasi nilai catatan ke data
 
   syncPathField('.it-awal-unit', (item, value) => {
-    item.sphAwalUnit = numOrNull(value);
-    item.sphAwal = calculateUiSphTotal(item.qty, item.sphAwalUnit);
+    const unitPrice = numOrNull(value);
+    item.sphAwalUnit = unitPrice;
+    // Legacy items may store only a total. Leaving unit price blank must not erase that total.
+    if (unitPrice != null) item.sphAwal = calculateUiSphTotal(item.qty, unitPrice);
   });
   syncPathField('.it-final-unit', (item, value) => {
-    item.sphFinalUnit = numOrNull(value);
-    item.sphFinal = calculateUiSphTotal(item.qty, item.sphFinalUnit);
+    const unitPrice = numOrNull(value);
+    item.sphFinalUnit = unitPrice;
+    // Keep legacy totals until a new unit price is explicitly entered.
+    if (unitPrice != null) item.sphFinal = calculateUiSphTotal(item.qty, unitPrice);
   });
 }
 
