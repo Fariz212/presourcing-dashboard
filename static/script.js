@@ -89,6 +89,8 @@ async function loadAll() {
     }
 
     projects = data.projects;
+    workflowCache.clear();
+    workflowRequests.clear();
     team = data.team.length ? data.team : [
       'Decki Okmal Pratama', 'Ahmad Fauzi', 'Siti Rahma', 'Budi Santoso'
     ];
@@ -352,8 +354,8 @@ function buildTeamMemberUpdate(rows) {
 }
 
 function projectIsActiveForTeam(project) {
-  // Match the dashboard's existing active-project definition.
-  return project && project.status === 'ongoing';
+  // No Update remains active workload until a Win/Lose close transition.
+  return project && (project.status === 'ongoing' || project.status === 'no_update');
 }
 
 function computeTeamWorkload() {
@@ -583,7 +585,7 @@ function renderOverview() {
   });
 
   const activeProjectsData = projects.filter(
-    p => p.status === 'ongoing'
+    p => p.status === 'ongoing' || p.status === 'no_update'
   );
 
   const activeProjects = activeProjectsData.length;
@@ -1335,6 +1337,7 @@ function projectModalHtml(p, isNew) {
               <div class="field">
                 <label>Status</label>
                 <select id="m-status">
+                  ${p.status === 'no_update' ? '<option value="no_update" selected disabled>No Update (gunakan Quick Update)</option>' : ''}
                   <option value="ongoing" ${p.status === 'ongoing' ? 'selected' : ''}>Berjalan</option>
                   <option value="win" ${p.status === 'win' ? 'selected' : ''}>Menang</option>
                   <option value="lose" ${p.status === 'lose' ? 'selected' : ''}>Kalah</option>
@@ -1460,7 +1463,7 @@ function renderProjects() {
         <div style="display:flex; gap:8px; align-items:center;">
           <div class="filters">
             <select id="f-priority"><option value="all">Semua prioritas</option><option value="Urgent">Urgent</option><option value="High">High</option><option value="Medium">Medium</option></select>
-            <select id="f-status"><option value="all">Semua status</option><option value="ongoing">Berjalan</option><option value="win">Menang</option><option value="lose">Kalah</option></select>
+            <select id="f-status"><option value="all">Semua status</option><option value="ongoing">Berjalan</option><option value="no_update">No Update</option><option value="win">Menang</option><option value="lose">Kalah</option></select>
           </div>
           <button class="btn-primary" id="btn-new-project">+ Project baru</button>
         </div>
@@ -1494,6 +1497,7 @@ function renderProjectDetail(p) {
     </div>
   `;
 
+  const workflowHtml = renderProjectWorkflowHtml(p);
   let sowsHtml = '';
   (p.sows || []).forEach(sow => {
     sowsHtml += `<div class="sow-title">Scope of Work: ${escAttr(sow.name)}</div>`;
@@ -1548,6 +1552,7 @@ function renderProjectDetail(p) {
         </div>
       </div>
       ${docsHtml}
+      ${workflowHtml}
       ${sowsHtml}
       ${p.sphMode === 'project' ? `<div class="note">SPH dicatat di level total project (tidak dipecah per item).</div>` : ''}
     </div>
@@ -1619,6 +1624,7 @@ function wireEvents() {
       render();
     };
   });
+  wireProjectWorkflowEvents();
   const btnTeam = document.getElementById('btn-manage-team');
   if (btnTeam) btnTeam.onclick = () => openTeamModal();
 }
@@ -2143,7 +2149,7 @@ function wireModalEvents() {
 
   const saveBtn = document.getElementById('m-save');
   if (saveBtn) {
-    saveBtn.onclick = (e) => { 
+    saveBtn.onclick = async (e) => { 
       e.preventDefault();
       syncModalData(); 
       const d = modal.data; 
@@ -2154,7 +2160,11 @@ function wireModalEvents() {
       document.getElementById('modal-root').innerHTML = ''; 
       modal = null; 
       render(); 
-      saveAll(); 
+      const saved = await saveAll();
+      if (saved && d.id && String(openProjectId) === String(d.id)) {
+        workflowCache.delete(String(d.id));
+        loadProjectWorkflow(d.id);
+      }
     };
   }
 }
