@@ -902,11 +902,30 @@ function wireModalEvents(){
         current.waiting=null;
       }
       current.status=nextStatus;
-      current.closedAt=(nextStatus==='win'||nextStatus==='lose')?todayStr():null;
+      const waitingDetailsChanged=nextStatus==='no_update' && (
+        !previousWaiting ||
+        previousWaiting.stage!==current.waiting.stage ||
+        previousWaiting.waitingFor!==current.waiting.waitingFor ||
+        (previousWaiting.note||'')!==(current.waiting.note||'') ||
+        (previousWaiting.nextFollowUpAt||null)!==(current.waiting.nextFollowUpAt||null)
+      );
+      const statusChanged=previousStatus!==nextStatus;
+      if(!statusChanged && !waitingDetailsChanged){
+        modal=null;
+        const unchangedRoot=document.getElementById('modal-root');
+        if(unchangedRoot) unchangedRoot.innerHTML='';
+        render();
+        return;
+      }
+      if(nextStatus==='win'||nextStatus==='lose'){
+        current.closedAt=statusChanged ? todayStr() : (current.closedAt||todayStr());
+      } else {
+        current.closedAt=null;
+      }
       current.updatedAt=now;
       current.lastActivityAt=now;
 
-      if(previousStatus!==nextStatus){
+      if(statusChanged){
         await recordActivity(current.id,'status_changed',{from:previousStatus,to:nextStatus});
       }
       if(previousStatus!=='no_update' && nextStatus==='no_update'){
@@ -916,10 +935,12 @@ function wireModalEvents(){
         });
       } else if(previousStatus==='no_update' && nextStatus==='ongoing'){
         await recordActivity(current.id,'response_received',{previous_waiting:previousWaiting});
-      } else if(nextStatus==='no_update' && previousWaiting &&
-        (previousWaiting.stage!==current.waiting.stage || previousWaiting.waitingFor!==current.waiting.waitingFor)){
+      } else if(nextStatus==='no_update' && waitingDetailsChanged){
         await recordActivity(current.id,'waiting_context_changed',{
-          stage:current.waiting.stage,waiting_for:current.waiting.waitingFor
+          previous_stage:previousWaiting?previousWaiting.stage:null,
+          previous_waiting_for:previousWaiting?previousWaiting.waitingFor:null,
+          stage:current.waiting.stage,waiting_for:current.waiting.waitingFor,
+          note:current.waiting.note,next_follow_up_at:current.waiting.nextFollowUpAt
         });
       }
       modal=null;
