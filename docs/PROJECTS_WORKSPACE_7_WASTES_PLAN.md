@@ -49,10 +49,10 @@ This work redesigns the Presourcing **Projects** workspace only.
 
 ## Implementation sequence
 
-- P1 — Projects register: search, work-queue navigation, compact hierarchy, preserve existing data and actions.
-- P2 — Project workspace: reorganize detail into clear sections and progressive disclosure.
-- P3 — Workflow integration: make waiting/follow-up state visible in the register using a safe, bounded read path; no speculative client-side status inference.
-- P4 — Validation: regression checks for Projects, workflow APIs, Excel/BoQ actions, and explicit checks that Overview and Team & Load outputs remain unchanged.
+- P1 — Implemented on feature branch: Projects register search, All / Active / No Update / Closed queue filters, status summaries, compact hierarchy, and row-level Quick Update.
+- P2 — Implemented on feature branch: project identity and ownership summary, prominent workflow panel, and progressive disclosure for documents and SoW / BoQ; existing Excel, edit, delete, and upload actions retained.
+- P3 — Next: surface follow-up due / action-required states in the register only after a bounded aggregate backend read can be designed and reviewed. The current implementation does not guess follow-up state from incomplete client cache.
+- P4 — In progress: CI syntax validation includes the new workspace asset; run full workflow tests and browser regression before merge or VPS deployment.
 
 ## Acceptance gates
 
