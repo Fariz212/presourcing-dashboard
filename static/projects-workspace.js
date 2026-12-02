@@ -1100,9 +1100,9 @@
           scopeHtml += "<div class='pw-empty'>Belum ada item pada BoQ ini.</div>";
         } else {
           scopeHtml += "<div class='pw-boq-table-wrap'><table class='pw-boq-table'><thead><tr>" +
-            "<th>Item</th><th>Qty</th><th>UoM</th><th>Vendor</th><th>SPH Awal</th><th>SPH Final</th><th>Efficiency</th><th>PIC</th>" +
+            "<th>Item</th><th>Qty</th><th>UoM</th><th>Vendor</th><th>SPH Awal</th><th>SPH Final</th><th>Efficiency</th><th>PIC</th><th>Aksi</th>" +
             "</tr></thead><tbody>";
-          items.forEach(item => {
+          items.forEach((item, itemIndex) => {
             const finalItemValue = project.sphMode === 'item'
               ? (item.sphFinal != null ? item.sphFinal : item.sphAwal)
               : null;
@@ -1117,7 +1117,9 @@
               (project.sphMode === 'item' ? fmtIdr(item.sphAwal) : '—') + "</td><td class='mono'>" +
               (project.sphMode === 'item' ? fmtIdr(finalItemValue) : '—') + "</td><td class='mono'>" +
               (project.sphMode === 'item' ? fmtPct(itemEfficiency) : '—') + "</td><td>" +
-              (itemPics || '—') + "</td></tr>";
+              (itemPics || '—') + "</td><td><button type='button' class='pw-edit-item-btn' data-project-item-edit data-project-id='" + id +
+              "' data-sow-index='" + sowIndex + "' data-boq-index='" + boqIndex + "' data-item-index='" + itemIndex +
+              "' data-item-id='" + escAttr(item.id || '') + "'>Edit Item</button></td></tr>";
           });
           scopeHtml += "</tbody></table></div>";
         }
@@ -1137,7 +1139,7 @@
       escAttr(project.name || 'Untitled project') + "</h3><p>" +
       escAttr(project.requestorName || 'Pemohon belum ditentukan') + " · " +
       escAttr(project.requestorDept || 'Departemen belum ditentukan') +
-      "</p></div><button class='mini-btn' type='button' data-edit-project='" + id + "'>Edit Project</button></header>" +
+      "</p></div><button class='mini-btn' type='button' data-project-edit-open='" + id + "'>Edit Project</button></header>" +
       "<section class='pw-overview-grid' aria-label='Ringkasan project'>" +
         "<div><small>Lead Resource</small><strong>" + escAttr(project.leadId || 'Belum ditentukan') + "</strong></div>" +
         "<div><small>Prioritas</small><strong><span class='project-priority-pill " + priorityLabel(project.priority).toLowerCase() + "'>" +
