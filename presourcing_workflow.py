@@ -252,8 +252,17 @@ def register_presourcing_workflow_routes(app, get_db_connection, has_ms_access):
                             w.waiting_for,
                             w.waiting_for_other,
                             w.waiting_since,
+                            GREATEST(
+                                0,
+                                FLOOR(EXTRACT(EPOCH FROM (NOW() - w.waiting_since)) / 86400)
+                            )::INTEGER AS waiting_elapsed_days,
                             w.last_follow_up_at,
                             w.next_follow_up_at,
+                            CASE
+                                WHEN w.next_follow_up_at IS NOT NULL
+                                THEN w.next_follow_up_at - (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+                                ELSE NULL
+                            END AS follow_up_days_delta,
                             (
                                 w.next_follow_up_at IS NOT NULL
                                 AND w.next_follow_up_at <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
