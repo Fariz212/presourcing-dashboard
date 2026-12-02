@@ -19,7 +19,8 @@ const context = vm.createContext({
 const helperSource = source.slice(start, end) + '\nglobalThis.__queueTest = {' +
   'jakartaDayIndex, formatQueueDate, projectElapsedDays, waitingElapsedDays, ' +
   'followUpDelta, followUpLabel, projectEwsState, sortProjectQueue, ' +
-  'setSort(value) { queueSort = value; }' +
+  'setSort(value) { queueSort = value; },' +
+  'setWorkflowQueue(value) { workflowQueue = value; }' +
   '};\n';
 vm.runInContext(helperSource, context, { filename: 'projects-workspace-queue-helpers.js' });
 const api = context.__queueTest;
@@ -46,7 +47,7 @@ test('oldest ordering is chronological and missing dates stay last', () => {
     { id: 'unknown', name: 'Unknown', createdAt: null },
     { id: 'old', name: 'Oldest', createdAt: dayString(-40) }
   ];
-  assert.deepEqual(api.sortProjectQueue(projects).map(item => item.id), ['old', 'new', 'unknown']);
+  assert.deepEqual(Array.from(api.sortProjectQueue(projects), item => item.id), ['old', 'new', 'unknown']);
 });
 
 test('age ordering uses closed lead time for completed projects', () => {
