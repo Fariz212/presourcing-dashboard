@@ -482,12 +482,7 @@
     });
   };
 
-  // Projects form progressive disclosure: keep existing form fields and save pipeline.
-
-  // Projects form progressive disclosure: keep the existing data model and save pipeline.
-  const baseProjectModalHtml = projectModalHtml;
-  const baseWireModalEvents = wireModalEvents;
-  let pendingFormDisclosure = null;
+  // Projects form progressive disclosure and save safety.
 
   function formDisclosure(className, token, title, meta, content, open) {
     const details = document.createElement('details');
