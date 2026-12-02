@@ -23,8 +23,8 @@ function normalizeProject(project){
   p.status = ['ongoing','no_update','win','lose'].includes(p.status) ? p.status : 'ongoing';
   p.priority = ['Medium','High','Urgent'].includes(p.priority) ? p.priority : 'Medium';
   p.createdAt = p.createdAt || todayStr();
-  p.updatedAt = p.updatedAt || p.createdAt;
-  p.lastActivityAt = p.lastActivityAt || p.updatedAt || p.createdAt;
+  p.updatedAt = p.updatedAt || null;
+  p.lastActivityAt = p.lastActivityAt || p.updatedAt || null;
   p.closedAt = p.status === 'win' || p.status === 'lose' ? (p.closedAt || null) : null;
   p.sows = Array.isArray(p.sows) ? p.sows : [];
   p.sows.forEach(sow => {
@@ -475,6 +475,7 @@ function activityTypeLabel(type){
   return ({
     project_created:'Project created',
     project_updated:'Project details updated',
+    project_deleted:'Project deleted',
     status_changed:'Status changed',
     no_update_started:'No Update started',
     waiting_context_changed:'Waiting context changed',
@@ -600,8 +601,9 @@ function wireEvents(){
   document.querySelectorAll('[data-delete-project]').forEach(el=>el.onclick=e=>{
     e.stopPropagation();
     if(confirm('Hapus project ini?')){
+      const deleted=projects.find(p=>p.id===el.dataset.deleteProject);
       projects=projects.filter(p=>p.id!==el.dataset.deleteProject);
-      activities=activities.filter(a=>a.project_id!==el.dataset.deleteProject);
+      if(deleted) recordActivity(deleted.id,'project_deleted',{name:deleted.name});
       saveAll();
     }
   });
