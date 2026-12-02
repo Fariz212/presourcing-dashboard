@@ -104,6 +104,84 @@
       </section>`;
   }
 
+  const baseRenderProjectDetail = renderProjectDetail;
+  function renderProjectDetail(project) {
+    const id = escAttr(project.id);
+    const pics = uniquePicsInProject(project);
+    const workflowHtml = renderProjectWorkflowHtml(project);
+    const docs = Array.isArray(project.comparison_docs) ? project.comparison_docs : [];
+    const sows = Array.isArray(project.sows) ? project.sows : [];
+    const boqCount = sows.reduce((sum, sow) => sum + (Array.isArray(sow.boqs) ? sow.boqs.length : 0), 0);
+    const itemCount = sows.reduce((sum, sow) => sum + (sow.boqs || []).reduce((count, boq) => count + (Array.isArray(boq.items) ? boq.items.length : 0), 0), 0);
+    const sph = projectSph(project);
+
+    const docsRows = docs.length ? docs.map(doc => `
+      <div class='pw-document-row'>
+        <div><strong>${escAttr(doc.vendor_name || 'Vendor tidak diketahui')}</strong><span>${fmtIdr(doc.offered_price)}</span></div>
+        <a href='${escAttr(doc.file_path || '#')}' target='_blank' rel='noopener noreferrer'>Lihat file ↗</a>
+      </div>`).join('') : `<div class='pw-empty'>Belum ada dokumen pembanding yang diunggah.</div>`;
+
+    let scopeHtml = '';
+    sows.forEach((sow, sowIndex) => {
+      const boqs = Array.isArray(sow.boqs) ? sow.boqs : [];
+      scopeHtml += `<section class='pw-sow'><div class='pw-sow-title'><span>SoW ${sowIndex + 1}</span><strong>${escAttr(sow.name || 'Scope tanpa nama')}</strong></div>`;
+      boqs.forEach((boq, boqIndex) => {
+        const items = Array.isArray(boq.items) ? boq.items : [];
+        scopeHtml += `<div class='pw-boq'><div class='pw-boq-title'><strong>BoQ ${boqIndex + 1}: ${escAttr(boq.name || 'Tanpa nama')}</strong><span>${items.length} item</span></div>`;
+        if (!items.length) {
+          scopeHtml += `<div class='pw-empty'>Belum ada item pada BoQ ini.</div>`;
+        } else {
+          scopeHtml += `<div class='pw-boq-table-wrap'><table class='pw-boq-table'><thead><tr><th>Item</th><th>Qty</th><th>UoM</th><th>Vendor</th><th>SPH Awal</th><th>SPH Final</th><th>Efficiency</th><th>PIC</th></tr></thead><tbody>`;
+          items.forEach(item => {
+            let finalItemValue = null;
+            let itemEfficiency = null;
+            if (project.sphMode === 'item' && item.sphAwal != null) {
+              finalItemValue = item.sphFinal != null ? item.sphFinal : item.sphAwal;
+              itemEfficiency = efficiencyPct(item.sphAwal, finalItemValue);
+            }
+            const notes = item.notes ? `<div class='pw-item-note'>${escAttr(item.notes)}</div>` : '';
+            const itemPics = (item.picIds || []).map(pic => `<span class='pic-chip'>${escAttr(pic)}</span>`).join('');
+            scopeHtml += `<tr><td><strong>${escAttr(item.product) || '—'}</strong>${notes}</td><td>${escAttr(item.qty ?? '—')}</td><td>${escAttr(item.uom || '—')}</td><td>${escAttr(item.vendor || '—')}</td><td class='mono'>${project.sphMode === 'item' ? fmtIdr(item.sphAwal) : '—'}</td><td class='mono'>${project.sphMode === 'item' ? fmtIdr(finalItemValue) : '—'}</td><td class='mono'>${project.sphMode === 'item' ? fmtPct(itemEfficiency) : '—'}</td><td>${itemPics || '—'}</td></tr>`;
+          });
+          scopeHtml += '</tbody></table></div>';
+        }
+        scopeHtml += '</div>';
+      });
+      scopeHtml += '</section>';
+    });
+
+    const scopeContent = scopeHtml || `<div class='pw-empty'>Scope of Work belum tersedia.</div>`;
+    return `
+      <div class='detail-block project-workspace-detail'>
+        <div class='pw-header'>
+          <div><div class='pw-kicker'>PROJECT WORKSPACE</div><h3>${escAttr(project.name || 'Untitled project')}</h3><p>${escAttr(project.requestorName || 'Pemohon belum ditentukan')} · ${escAttr(project.requestorDept || 'Departemen belum ditentukan')}</p></div>
+          <div class='pw-primary-actions'><button class='mini-btn' type='button' data-workflow-quick='${id}'>Quick Update</button><button class='mini-btn' type='button' data-edit-project='${id}'>Edit Project</button></div>
+        </div>
+        <div class='pw-facts'>
+          <div><span>Lead Resource</span><strong>${escAttr(project.leadId || '—')}</strong></div>
+          <div><span>PIC Terlibat</span><strong>${pics.length ? escAttr(pics.join(', ')) : '—'}</strong></div>
+          <div><span>Pipeline</span><strong>${escAttr(project.pipelineStage || '—')}</strong></div>
+          <div><span>SPH Awal</span><strong class='mono'>${fmtIdr(sph.awal)}</strong></div>
+          <div><span>SPH Final</span><strong class='mono'>${fmtIdr(sph.final)}</strong></div>
+        </div>
+        <div class='pw-workflow'>${workflowHtml}</div>
+        <section class='pw-section'>
+          <div class='pw-section-heading'><div><h4>Commercial Documents</h4><p>${docs.length} dokumen pembanding tersimpan</p></div><button class='mini-btn' type='button' onclick='event.stopPropagation();openUploadPembandingModal("${id}")'>+ Upload</button></div>
+          <details class='pw-disclosure'><summary>Dokumen SPH Pembanding <span>${docs.length} file</span></summary><div class='pw-disclosure-content'>${docsRows}</div></details>
+        </section>
+        <section class='pw-section'>
+          <div class='pw-section-heading'><div><h4>Scope &amp; BoQ</h4><p>${sows.length} SoW · ${boqCount} BoQ · ${itemCount} item</p></div></div>
+          <details class='pw-disclosure'><summary>Lihat detail Scope of Work dan Bill of Quantity <span>${itemCount} item</span></summary><div class='pw-disclosure-content pw-scope-content'>${scopeContent}${project.sphMode === 'project' ? `<div class='note'>SPH dicatat di level total project, tidak dipecah per item.</div>` : ''}</div></details>
+        </section>
+        <details class='pw-more-actions'><summary>More project actions</summary><div class='pw-more-actions-content'>
+          <button class='mini-btn' type='button' onclick='event.stopPropagation();downloadRevisionTemplate("${id}")'>Template Revisi</button>
+          <button class='mini-btn' type='button' onclick='event.stopPropagation();triggerRevisiBoq("${id}")'>Revisi Excel BoQ</button>
+          <button class='mini-btn' type='button' onclick='event.stopPropagation();downloadProjectReport("${id}")'>Download Excel</button>
+          <button class='mini-btn danger' type='button' data-delete-project='${id}'>Hapus Project</button>
+        </div></details>
+      </div>`;
+  }
+  window.renderProjectDetail = renderProjectDetail;
   window.renderProjects = renderProjects;
 
   window.wireEvents = function () {
