@@ -95,3 +95,93 @@ test('EWS uses Jakarta calendar day and distinguishes missing target from overdu
   assert.equal(completed.tone, 'complete');
 });
 
+
+const scriptSource = fs.readFileSync(path.join(__dirname, '..', 'static', 'script.js'), 'utf8');
+const priceStart = source.indexOf('  function resolveItemPriceState(');
+const priceEnd = source.indexOf('  function cloneWorkspaceValue(', priceStart);
+assert.notEqual(priceStart, -1, 'item price compatibility helper must exist');
+assert.notEqual(priceEnd, -1, 'item price helper boundary must exist');
+const priceContext = vm.createContext({});
+vm.runInContext(source.slice(priceStart, priceEnd) + '\nglobalThis.__resolveItemPriceState = resolveItemPriceState;', priceContext);
+
+test('blank legacy unit price preserves the previously stored total', () => {
+  const result = priceContext.__resolveItemPriceState('', 4, 1250000, false);
+  assert.equal(result.unit, null);
+  assert.equal(result.total, 1250000);
+});
+
+test('entering a unit price recalculates total using quantity', () => {
+  const result = priceContext.__resolveItemPriceState('250000', 4, 1250000, false);
+  assert.equal(result.unit, 250000);
+  assert.equal(result.total, 1000000);
+});
+
+test('explicit clear action is the only way to clear an existing SPH total', () => {
+  const result = priceContext.__resolveItemPriceState('', 4, 1250000, true);
+  assert.equal(result.unit, null);
+  assert.equal(result.total, null);
+});
+
+test('zero unit price is valid and produces zero total', () => {
+  const result = priceContext.__resolveItemPriceState('0', 4, 1250000, false);
+  assert.equal(result.unit, 0);
+  assert.equal(result.total, 0);
+});
+
+test('each BoQ item has a direct Edit Item action using project and nested item identity', () => {
+  assert.match(source, /data-project-item-edit/);
+  assert.match(source, /data-project-id=/);
+  assert.match(source, /data-sow-index=/);
+  assert.match(source, /data-boq-index=/);
+  assert.match(source, /data-item-index=/);
+  assert.match(source, /openProjectItemEditor\(/);
+});
+
+test('single-item editor supports PIC search, dirty-close protection and save rollback', () => {
+  assert.match(source, /pw-item-editor-pic-search/);
+  assert.match(source, /Perubahan Item belum disimpan/);
+  assert.match(source, /if \(!saved\) \{/);
+  assert.match(source, /projects\[projectIndex\] = before/);
+  assert.match(source, /data-item-editor-delete/);
+  assert.match(source, /Hapus item '/);
+});
+
+test('whole Project editor protects drafts and confirms nested deletions', () => {
+  assert.match(source, /Ada perubahan Project yang belum disimpan/);
+  assert.match(source, /projectFormDirty = true/);
+  assert.match(source, /Hapus item '/);
+  assert.match(source, /Hapus BoQ '/);
+  assert.match(source, /Hapus SoW '/);
+  assert.match(source, /const saved = await saveAll\(\);/);
+  assert.match(source, /if \(!saved\) \{/);
+});
+
+test('legacy project form sync does not overwrite old SPH totals when unit field is blank', () => {
+  assert.match(scriptSource, /if \(unitPrice != null\) item\.sphAwal = calculateUiSphTotal/);
+  assert.match(scriptSource, /if \(unitPrice != null\) item\.sphFinal = calculateUiSphTotal/);
+});
+
+test('Projects detail Edit Project button has a delegated click route', () => {
+  assert.match(source, /data-project-edit-open/);
+  assert.match(source, /document\.addEventListener\('click', event =>/);
+  assert.match(source, /openProjectModal\(project\.id\)/);
+});
+
+test('nested PIC selection keeps the matching SoW, BoQ and Item open', () => {
+  assert.match(source, /document\.querySelectorAll\('\[data-pic\]'\)/);
+  assert.match(source, /return \{ type: 'item', si, bi, ii \}/);
+  assert.match(source, /pending && pending\.type === 'item' && pending\.si === si && pending\.bi === bi && pending\.ii === ii/);
+});
+
+test('item editor saves only after saveAll succeeds and keeps draft on failure', () => {
+  assert.match(source, /const saved = await saveAll\(\);/);
+  assert.match(source, /if \(!saved\) \{/);
+  assert.match(source, /projects\[projectIndex\] = before/);
+  assert.match(source, /Belum tersimpan\. Draft tetap disimpan di editor ini/);
+});
+
+test('item deletion requires explicit confirmation', () => {
+  assert.match(source, /Hapus item '/);
+  assert.match(source, /deleteProjectItemFromEditor/);
+  assert.match(source, /window\.confirm\("Hapus item '/);
+});
