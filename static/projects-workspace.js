@@ -381,7 +381,7 @@
           </div>`;
 
         const waitingFlag = queueContext && queueContext.stagnation_level !== 'normal'
-          ? `<span class='project-age-flag ${escAttr(queueContext.stagnation_level)}'>${queueContext.stagnation_level === 'critical' ? 'Menunggu >14 hari' : 'Menunggu ≥8 hari'}</span>`
+          ? `<span class='project-age-flag ${escAttr(queueContext.stagnation_level)}'>${queueContext.stagnation_level === 'critical' ? 'Menunggu ≥14 hari' : 'Menunggu ≥8 hari'}</span>`
           : '';
 
         const pipeline = escAttr(project.pipelineStage) || 'Belum ditentukan';
@@ -437,17 +437,17 @@
           <div class='project-summary-item'>
             <span>Follow-up jatuh tempo</span>
             <strong class='queue-metric-due'>${metricValue(due)}</strong>
-            <small>Perlu ditindaklanjuti sekarang</small>
+            <small>Jadwal hari ini atau sudah lewat</small>
           </div>
           <div class='project-summary-item'>
-            <span>Menunggu 8–14 hari</span>
+            <span>Menunggu 8–13 hari</span>
             <strong class='queue-metric-warning'>${metricValue(warningBand)}</strong>
-            <small>Risiko stagnasi meningkat</small>
+            <small>Perlu ditindaklanjuti</small>
           </div>
           <div class='project-summary-item'>
-            <span>Menunggu lebih dari 14 hari</span>
+            <span>Menunggu ≥14 hari</span>
             <strong class='queue-metric-critical'>${metricValue(critical)}</strong>
-            <small>Perlu eskalasi</small>
+            <small>Prioritas eskalasi</small>
           </div>
         </div>
 
