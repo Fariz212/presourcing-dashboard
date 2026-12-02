@@ -2149,7 +2149,7 @@ function wireModalEvents() {
 
   const saveBtn = document.getElementById('m-save');
   if (saveBtn) {
-    saveBtn.onclick = (e) => { 
+    saveBtn.onclick = async (e) => { 
       e.preventDefault();
       syncModalData(); 
       const d = modal.data; 
@@ -2160,7 +2160,11 @@ function wireModalEvents() {
       document.getElementById('modal-root').innerHTML = ''; 
       modal = null; 
       render(); 
-      saveAll(); 
+      const saved = await saveAll();
+      if (saved && d.id && String(openProjectId) === String(d.id)) {
+        workflowCache.delete(String(d.id));
+        loadProjectWorkflow(d.id);
+      }
     };
   }
 }
