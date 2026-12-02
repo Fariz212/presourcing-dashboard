@@ -435,7 +435,7 @@ function renderProjects(){
           <table class="project-table">
             <thead><tr>
               <th>Project</th><th>Requestor</th><th>Lead</th><th>Priority</th><th>Status</th>
-              <th>Waiting Context</th><th class="num">Waiting / Idle</th><th>Next Follow-up</th>
+              <th>Waiting Context</th><th class="num">Waiting / Idle</th><th>Last Follow-up</th><th>Next Follow-up</th>
               <th class="num">SPH Awal</th><th class="num">SPH Final</th><th class="num">Efficiency</th><th class="num">Duration</th>
             </tr></thead>
             <tbody>
@@ -446,6 +446,7 @@ function renderProjects(){
               const agingText=p.status==='no_update' ? (age==null?'—':age+'d waiting') : (age==null?'—':age+'d idle');
               const level=p.status==='no_update' ? (age!=null&&age>14?'critical':age!=null&&age>7?'warning':'normal') : stagnationLevel(p);
               const context=p.status==='no_update' ? `${waitingForLabel(waiting.waitingFor)} · ${stageLabel(waiting.stage)}` : '—';
+              const last=waiting.lastFollowUpAt ? String(waiting.lastFollowUpAt).slice(0,10) : '—';
               const next=waiting.nextFollowUpAt || '—';
               return `<tr class="proj-row" data-open="${escAttr(p.id)}">
                 <td><strong>${escHtml(p.name)}</strong><div class="note">${escHtml(p.leadId||'No lead')}</div></td>
@@ -455,13 +456,13 @@ function renderProjects(){
                 <td>${tagStatus(p.status)}</td>
                 <td>${escHtml(context)}${isFollowupOverdue(p)?'<div class="note overdue-text">Follow-up overdue</div>':''}</td>
                 <td class="num"><span class="age-pill age-${level}">${agingText}</span></td>
-                <td>${escHtml(next)}</td>
+                <td>${escHtml(last)}</td><td>${escHtml(next)}</td>
                 <td class="num mono">${fmtIdr(s.awal)}</td>
                 <td class="num mono">${fmtIdr(s.final)}</td>
                 <td class="num mono">${fmtPct(eff)}</td>
                 <td class="num mono">${durationDays(p)}h</td>
               </tr>
-              ${openProjectId===p.id ? `<tr><td colspan="12">${renderProjectDetail(p)}</td></tr>` : ''}`;
+              ${openProjectId===p.id ? `<tr><td colspan="13">${renderProjectDetail(p)}</td></tr>` : ''}`;
             }).join('')}
             </tbody>
           </table>
