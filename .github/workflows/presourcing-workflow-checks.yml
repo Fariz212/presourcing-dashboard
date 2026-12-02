@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/project-no-update-postgres
+      - feature/projects-workspace-7waste
   pull_request:
     branches:
       - dev
@@ -55,3 +56,4 @@ jobs:
         run: |
           node --check static/project-workflow.js
           node --check static/script.js
+          node --check static/projects-workspace.js
