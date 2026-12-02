@@ -90,3 +90,52 @@
 .project-age-flag.warning{background:#FFFBEB;color:#B45309}
 .project-age-flag.critical{background:#FEF2F2;color:#B91C1C}
 .project-queue-warning{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border:1px solid #FDE68A;border-radius:7px;background:#FFFBEB;color:#92400E;font-size:10px}
+
+
+/* UX refinement — Projects only. Other workspaces and global modals remain untouched. */
+.project-workspace-detail [data-workflow-quick]{display:none!important}
+.pw-project-overlay{align-items:center;justify-content:center;padding:16px;overflow:hidden;background:rgba(15,23,42,.52);backdrop-filter:blur(3px)}
+.pw-project-overlay .project-modal{display:flex;flex-direction:column;width:min(1040px,calc(100vw - 32px));max-width:1040px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:hidden;border-radius:12px;box-shadow:0 24px 60px rgba(15,23,42,.22)}
+.pw-project-overlay .project-modal .modal-hd{flex:0 0 auto;padding:16px 22px}
+.pw-project-overlay .project-modal .modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:20px 22px 24px}
+.pw-project-overlay .project-modal .modal-ft{flex:0 0 auto;padding:12px 22px}
+.pw-project-overlay .project-modal .form-section{margin:0 0 14px;padding:16px 17px 4px;border:1px solid #E2E8F0;border-radius:10px;background:#FFF}
+.pw-project-overlay .project-modal .form-section-head{margin-bottom:13px}
+.pw-project-overlay .project-modal .form-section-title{color:#1E293B;font-size:12px;font-weight:800;letter-spacing:.025em}
+.pw-project-overlay .project-modal .project-name-field{margin-bottom:12px}
+.pw-project-overlay .project-modal .field label{color:#64748B;font-size:11px}
+.pw-project-overlay .project-modal .field input,.pw-project-overlay .project-modal .field select{min-height:36px}
+.pw-form-disclosure{overflow:hidden;border:1px solid #E2E8F0;border-radius:8px;background:#FFF}
+.pw-form-disclosure>summary{display:flex;align-items:center;gap:9px;min-height:43px;padding:9px 12px;cursor:pointer;list-style:none}
+.pw-form-disclosure>summary::-webkit-details-marker{display:none}
+.pw-form-disclosure>summary:after{content:'+';flex:0 0 auto;margin-left:5px;color:#2563EB;font-size:17px;font-weight:500}
+.pw-form-disclosure[open]>summary:after{content:'−'}
+.pw-form-disclosure[open]>summary{border-bottom:1px solid #EEF2F6}
+.pw-form-token{flex:0 0 auto;min-width:34px;padding:4px 6px;border-radius:5px;background:#EFF6FF;color:#1D4ED8;text-align:center;font-size:9px;font-weight:800}
+.pw-form-summary-title{min-width:0;overflow:hidden;color:#1E293B;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:700}
+.pw-form-summary-meta{flex:0 0 auto;margin-left:auto;color:#94A3B8;font-size:9px;font-weight:600;white-space:nowrap}
+.pw-form-sow{margin:10px 0;background:#F8FAFC}
+.pw-form-sow>.sow-block{margin:0;padding:12px 13px;border:0;border-radius:0;background:transparent}
+.pw-form-boq{margin:9px 0 9px 10px;background:#FFF}
+.pw-form-boq>.boq-block{margin:0;padding:10px 12px;border:0;border-radius:0;background:#FFF}
+.pw-form-item{margin:8px 0 8px 12px;background:#FFF}
+.pw-form-item>.item-block{margin:0;padding:12px;border:0;border-top:0;border-radius:6px;background:#FAFCFF}
+.pw-project-overlay .project-modal .sow-head,.pw-project-overlay .project-modal .boq-head{gap:10px}
+.pw-project-overlay .project-modal .sow-head{padding-bottom:9px;border-bottom:1px solid #E8EDF4}
+.pw-project-overlay .project-modal .boq-head{margin-bottom:8px}
+.pw-project-overlay .project-modal .item-head{margin-bottom:8px}
+.pw-project-overlay .project-modal .modal-ft .btn-primary{min-width:140px}
+@media(max-width:760px){
+  .pw-project-overlay{align-items:stretch;padding:8px}
+  .pw-project-overlay .project-modal{width:100%;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);border-radius:9px}
+  .pw-project-overlay .project-modal .modal-hd{padding:13px 15px}
+  .pw-project-overlay .project-modal .modal-body{padding:13px 12px 18px}
+  .pw-project-overlay .project-modal .modal-ft{padding:10px 12px}
+  .pw-project-overlay .project-modal .grid3,.pw-project-overlay .project-modal .grid2{grid-template-columns:1fr}
+  .pw-project-overlay .project-modal .item-grid-main,.pw-project-overlay .project-modal .item-grid-finance{grid-template-columns:1fr 1fr}
+  .pw-form-summary-meta{max-width:105px;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:420px){
+  .pw-project-overlay .project-modal .item-grid-main,.pw-project-overlay .project-modal .item-grid-finance{grid-template-columns:1fr}
+  .pw-form-summary-meta{display:none}
+}
