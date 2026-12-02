@@ -76,6 +76,27 @@ class ProjectActivityApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
+    def test_non_object_request_bodies_return_400(self):
+        bad_activity = self.client.post(
+            "/api/presourcing/activities",
+            json=["not", "an", "object"]
+        )
+        bad_dashboard = self.client.post(
+            "/api/presourcing",
+            json=["not", "an", "object"]
+        )
+        empty_list_payload = self.client.post(
+            "/api/presourcing/activities",
+            json={
+                "project_id": "proj_test_004",
+                "activity_type": "follow_up_recorded",
+                "payload": []
+            }
+        )
+        self.assertEqual(bad_activity.status_code, 400)
+        self.assertEqual(bad_dashboard.status_code, 400)
+        self.assertEqual(empty_list_payload.status_code, 400)
+
     def test_legacy_dashboard_json_api_remains_compatible(self):
         payload = {
             "projects": [{
