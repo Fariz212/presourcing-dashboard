@@ -273,6 +273,57 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
         )
         self.assertEqual(denied_response.status_code, 403)
 
+        anonymous_queue_response = self.client.get("/api/presourcing/workflow-queue")
+        self.assertEqual(anonymous_queue_response.status_code, 401)
+
+        self._login(role="buyer")
+        denied_queue_response = self.client.get("/api/presourcing/workflow-queue")
+        self.assertEqual(denied_queue_response.status_code, 403)
+
+    def test_workflow_queue_returns_due_and_stagnation_metadata_only_for_active_waiting(self):
+        self._login()
+        self._quick_update(
+            waiting_stage="after_rfi",
+            waiting_for="customer",
+            note="Waiting context must not expose activity content in queue.",
+        )
+        with self.connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE public.project_waiting_context
+                SET waiting_since = NOW() - INTERVAL '15 days',
+                    last_follow_up_at = NOW() - INTERVAL '2 days',
+                    next_follow_up_at = (NOW() AT TIME ZONE 'Asia/Jakarta')::date - 1
+                WHERE project_id = 'project-1' AND ended_at IS NULL
+                """
+            )
+
+        response = self.client.get("/api/presourcing/workflow-queue")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertTrue(body["success"])
+        self.assertEqual(body["summary"]["action_required_count"], 1)
+        self.assertEqual(body["summary"]["follow_up_due_count"], 1)
+        self.assertEqual(body["summary"]["critical_count"], 1)
+        self.assertFalse(body["has_more"])
+        self.assertEqual(len(body["items"]), 1)
+        item = body["items"][0]
+        self.assertEqual(item["project_id"], "project-1")
+        self.assertTrue(item["follow_up_due"])
+        self.assertEqual(item["stagnation_level"], "critical")
+        self.assertNotIn("note", item)
+        self.assertNotIn("actor_username", item)
+
+        resolved = self.client.post(
+            "/api/presourcing/projects/project-1/response-received",
+            json={"note": "Response sudah diterima."},
+        )
+        self.assertEqual(resolved.status_code, 200)
+        empty_response = self.client.get("/api/presourcing/workflow-queue")
+        self.assertEqual(empty_response.status_code, 200)
+        self.assertEqual(empty_response.get_json()["summary"]["action_required_count"], 0)
+        self.assertEqual(empty_response.get_json()["items"], [])
+
     def test_workflow_get_returns_activity_and_active_waiting_context(self):
         self._login()
         self._quick_update(
