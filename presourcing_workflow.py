@@ -284,7 +284,7 @@ def register_presourcing_workflow_routes(app, get_db_connection, has_ms_access):
                             w.next_follow_up_at ASC NULLS LAST,
                             w.waiting_since ASC,
                             w.id ASC
-                        LIMIT 501
+                        LIMIT 2001
                         """
                     )
                     rows = cursor.fetchall()
@@ -293,7 +293,7 @@ def register_presourcing_workflow_routes(app, get_db_connection, has_ms_access):
             due_count = int(rows[0]["follow_up_due_count"]) if rows else 0
             critical_count = int(rows[0]["critical_count"]) if rows else 0
             warning_count = int(rows[0]["warning_count"]) if rows else 0
-            contexts = [_serialize_row(row) for row in rows[:500]]
+            contexts = [_serialize_row(row) for row in rows[:2000]]
             return jsonify({
                 "success": True,
                 "items": contexts,
@@ -303,8 +303,8 @@ def register_presourcing_workflow_routes(app, get_db_connection, has_ms_access):
                     "critical_count": critical_count,
                     "warning_count": warning_count,
                 },
-                "has_more": total_count > 500,
-                "limit": 500,
+                "has_more": total_count > 2000,
+                "limit": 2000,
             }), 200
         except Exception:
             app.logger.exception("Failed to load Presourcing workflow queue")
