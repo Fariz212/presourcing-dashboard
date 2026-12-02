@@ -234,6 +234,82 @@ def register_presourcing_workflow_routes(app, get_db_connection, has_ms_access):
         )
         _record_activity(cursor, project_id, activity_type, actor, note, metadata)
 
+    @app.route("/api/presourcing/workflow-queue", methods=["GET"])
+    def presourcing_workflow_queue():
+        """Return bounded, read-only metadata for active No Update work items."""
+        denied = access_error()
+        if denied:
+            return denied
+
+        try:
+            with get_db_connection() as conn:
+                with conn.cursor(cursor_factory=RealDictCursor) as cursor:
+                    cursor.execute(
+                        """
+                        SELECT
+                            w.project_id,
+                            w.waiting_stage,
+                            w.waiting_for,
+                            w.waiting_for_other,
+                            w.waiting_since,
+                            w.last_follow_up_at,
+                            w.next_follow_up_at,
+                            (
+                                w.next_follow_up_at IS NOT NULL
+                                AND w.next_follow_up_at <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+                            ) AS follow_up_due,
+                            CASE
+                                WHEN w.waiting_since <= NOW() - INTERVAL '14 days' THEN 'critical'
+                                WHEN w.waiting_since <= NOW() - INTERVAL '8 days' THEN 'warning'
+                                ELSE 'normal'
+                            END AS stagnation_level,
+                            COUNT(*) OVER () AS total_count,
+                            COUNT(*) FILTER (WHERE
+                                w.next_follow_up_at IS NOT NULL
+                                AND w.next_follow_up_at <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date
+                            ) OVER () AS follow_up_due_count,
+                            COUNT(*) FILTER (WHERE
+                                w.waiting_since <= NOW() - INTERVAL '14 days'
+                            ) OVER () AS critical_count,
+                            COUNT(*) FILTER (WHERE
+                                w.waiting_since <= NOW() - INTERVAL '8 days'
+                            ) OVER () AS warning_count
+                        FROM public.project_waiting_context AS w
+                        INNER JOIN public.projects AS p ON p.id = w.project_id
+                        WHERE w.ended_at IS NULL
+                          AND p.status = 'no_update'
+                        ORDER BY
+                            (w.next_follow_up_at IS NOT NULL AND
+                             w.next_follow_up_at <= (NOW() AT TIME ZONE 'Asia/Jakarta')::date) DESC,
+                            w.next_follow_up_at ASC NULLS LAST,
+                            w.waiting_since ASC,
+                            w.id ASC
+                        LIMIT 501
+                        """
+                    )
+                    rows = cursor.fetchall()
+
+            total_count = int(rows[0]["total_count"]) if rows else 0
+            due_count = int(rows[0]["follow_up_due_count"]) if rows else 0
+            critical_count = int(rows[0]["critical_count"]) if rows else 0
+            warning_count = int(rows[0]["warning_count"]) if rows else 0
+            contexts = [_serialize_row(row) for row in rows[:500]]
+            return jsonify({
+                "success": True,
+                "items": contexts,
+                "summary": {
+                    "action_required_count": total_count,
+                    "follow_up_due_count": due_count,
+                    "critical_count": critical_count,
+                    "warning_count": warning_count,
+                },
+                "has_more": total_count > 500,
+                "limit": 500,
+            }), 200
+        except Exception:
+            app.logger.exception("Failed to load Presourcing workflow queue")
+            return jsonify({"success": False, "message": "Ringkasan follow-up belum tersedia."}), 503
+
     @app.route("/api/presourcing/projects/<project_id>/workflow", methods=["GET"])
     def presourcing_project_workflow(project_id):
         denied = access_error()
