@@ -253,7 +253,7 @@ function dateAgeDays(value){
   return Math.max(0, Math.floor((today - date) / 86400000));
 }
 function waitingAgeDays(project){ return project.status === 'no_update' ? dateAgeDays(project.waiting && project.waiting.since) : null; }
-function stagnationDays(project){ return dateAgeDays(project.lastActivityAt || project.updatedAt || project.createdAt); }
+function stagnationDays(project){ return dateAgeDays(project.lastActivityAt || project.updatedAt); }
 function stagnationLevel(project){
   const age = stagnationDays(project);
   if(age == null || age <= 7) return 'normal';
@@ -510,7 +510,7 @@ function renderProjectDetail(p){
       </div>
       <div class="quick-context">
         <span>Status: ${tagStatus(p.status)}</span>
-        ${p.status==='no_update' ? `<span>Waiting for: <strong>${escHtml(waitingForLabel(waiting.waitingFor))}</strong></span><span>Stage: <strong>${escHtml(stageLabel(waiting.stage))}</strong></span><span>Since: <strong>${escHtml(waiting.since||'—')}</strong></span>` : ''}
+        ${p.status==='no_update' ? `<span>Waiting for: <strong>${escHtml(waitingForLabel(waiting.waitingFor))}</strong></span><span>Stage: <strong>${escHtml(stageLabel(waiting.stage))}</strong></span><span>Since: <strong>${escHtml(waiting.since||'—')}</strong></span><span>Last follow-up: <strong>${escHtml(waiting.lastFollowUpAt||'—')}</strong></span>` : ''}
         <span>Last activity: <strong>${escHtml(String(p.lastActivityAt||p.updatedAt||p.createdAt||'—').replace('T',' ').slice(0,16))}</strong></span>
       </div>
       ${historyOpenProjectId===p.id ? `<div class="history-panel"><h3>Activity History</h3>${renderActivityHistory(p.id)}</div>` : ''}
@@ -603,8 +603,8 @@ function wireEvents(){
     if(confirm('Hapus project ini?')){
       const deleted=projects.find(p=>p.id===el.dataset.deleteProject);
       projects=projects.filter(p=>p.id!==el.dataset.deleteProject);
-      if(deleted) recordActivity(deleted.id,'project_deleted',{name:deleted.name});
-      saveAll();
+      if(deleted) await recordActivity(deleted.id,'project_deleted',{name:deleted.name});
+      await saveAll();
     }
   });
   const btnTeam=document.getElementById('btn-manage-team'); if(btnTeam) btnTeam.onclick=()=>openTeamModal();
