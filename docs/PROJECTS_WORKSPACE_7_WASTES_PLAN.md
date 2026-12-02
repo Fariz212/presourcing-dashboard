@@ -33,7 +33,7 @@ This work redesigns the Presourcing **Projects** workspace only.
 
 ### Projects register
 1. Search by project name / requestor.
-2. Work-queue filters: All, Action Required, No Update, Follow-up Due, Active, Closed.
+2. Work-queue filters: All Projects, Action Required, Follow-up Due, Active, Closed.
 3. Compact project rows with project, requestor, owner, operational status, pipeline, and commercial summary.
 4. Contextual quick actions without opening the full detail.
 5. Clear empty, loading, and filtered-empty states.
@@ -49,10 +49,10 @@ This work redesigns the Presourcing **Projects** workspace only.
 
 ## Implementation sequence
 
-- P1 — Implemented on feature branch: Projects register search, All / Active / No Update / Closed queue filters, status summaries, compact hierarchy, and row-level Quick Update.
+- P1 — Implemented on feature branch: Projects register search, All Projects / Action Required / Follow-up Due / Active / Closed queue filters, status summaries, compact hierarchy, and row-level Quick Update.
 - P2 — Implemented on feature branch: project identity and ownership summary, prominent workflow panel, and progressive disclosure for documents and SoW / BoQ; existing Excel, edit, delete, and upload actions retained.
-- P3 — Next: surface follow-up due / action-required states in the register only after a bounded aggregate backend read can be designed and reviewed. The current implementation does not guess follow-up state from incomplete client cache.
-- P4 — In progress: CI syntax validation includes the new workspace asset; run full workflow tests and browser regression before merge or VPS deployment.
+- P3 — Implemented on feature branch: added an authenticated read-only `/api/presourcing/workflow-queue` endpoint. It returns only active No Update waiting metadata, uses Jakarta-local due-date comparison, calculates 8-day / 14-day stagnation flags, and caps the returned detail list at 2,000 while retaining aggregate counts. Projects UI shows Action Required, Follow-up Due, next follow-up, waiting party, and stagnation markers. No status is inferred from stale client cache.
+- P4 — In progress: CI validates the new JavaScript asset and now includes integration coverage for the bounded queue endpoint, access control, due-date detection, stagnation levels, and excluding resolved contexts. Browser regression remains required before merge or VPS deployment.
 
 ## Acceptance gates
 
