@@ -7,6 +7,482 @@
   }
 
   const baseWireEvents = wireEvents;
+  const baseProjectModalHtml = projectModalHtml;
+  const baseWireModalEvents = wireModalEvents;
+  const baseSyncModalData = syncModalData;
+
+  let pendingFormDisclosure = null;
+  let trackedProjectModalData = null;
+  let projectFormDirty = false;
+  let projectFormSaving = false;
+  let itemEditorState = null;
+
+  function resolveItemPriceState(unitValue, qtyValue, existingTotal, clear = false) {
+    if (clear) return { unit: null, total: null };
+    const raw = unitValue == null ? '' : String(unitValue).trim();
+    if (!raw) {
+      return {
+        unit: null,
+        total: existingTotal == null ? null : Number(existingTotal)
+      };
+    }
+    const unit = Number(raw);
+    const qty = Number(qtyValue);
+    if (!Number.isFinite(unit) || unit < 0) throw new Error('Harga per unit harus angka nol atau lebih.');
+    if (!Number.isFinite(qty) || qty < 0) throw new Error('Qty harus angka nol atau lebih.');
+    return { unit, total: unit * qty };
+  }
+
+  function cloneWorkspaceValue(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function markProjectFormDirty() {
+    if (modal && modal.type === 'project') projectFormDirty = true;
+  }
+
+  document.addEventListener('input', event => {
+    if (event.target && event.target.closest && event.target.closest('.pw-project-overlay .project-modal')) {
+      markProjectFormDirty();
+    }
+  }, true);
+  document.addEventListener('change', event => {
+    if (event.target && event.target.closest && event.target.closest('.pw-project-overlay .project-modal')) {
+      markProjectFormDirty();
+    }
+  }, true);
+  window.addEventListener('beforeunload', event => {
+    if (projectFormDirty || (itemEditorState && itemEditorState.dirty)) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
+  function findProjectItem(project, state) {
+    const sows = Array.isArray(project.sows) ? project.sows : [];
+    if (state.itemId) {
+      for (let si = 0; si < sows.length; si++) {
+        const boqs = Array.isArray(sows[si].boqs) ? sows[si].boqs : [];
+        for (let bi = 0; bi < boqs.length; bi++) {
+          const items = Array.isArray(boqs[bi].items) ? boqs[bi].items : [];
+          for (let ii = 0; ii < items.length; ii++) {
+            if (String(items[ii].id || '') === String(state.itemId)) {
+              return { si, bi, ii, item: items[ii] };
+            }
+          }
+        }
+      }
+    }
+    const sow = sows[state.si];
+    const boq = sow && Array.isArray(sow.boqs) ? sow.boqs[state.bi] : null;
+    const item = boq && Array.isArray(boq.items) ? boq.items[state.ii] : null;
+    return item ? { si: state.si, bi: state.bi, ii: state.ii, item } : null;
+  }
+
+  function itemEditorTotal(kind) {
+    if (!itemEditorState) return null;
+    const state = itemEditorState;
+    if (state['clear' + kind]) return null;
+    const unit = state.draft[kind === 'Awal' ? 'sphAwalUnit' : 'sphFinalUnit'];
+    const currentTotal = state.draft[kind === 'Awal' ? 'sphAwal' : 'sphFinal'];
+    if (unit == null || unit === '') return currentTotal == null ? null : Number(currentTotal);
+    return calculateUiSphTotal(state.draft.qty, unit);
+  }
+
+  function renderItemEditorPicList() {
+    const state = itemEditorState;
+    const list = document.getElementById('pw-item-editor-pic-options');
+    const search = document.getElementById('pw-item-editor-pic-search');
+    if (!state || !list) return;
+
+    const names = [];
+    const seen = new Set();
+    [...(Array.isArray(team) ? team : []), ...(state.draft.picIds || [])].forEach(name => {
+      const clean = String(name || '').trim();
+      const key = clean.toLocaleLowerCase('id-ID');
+      if (clean && !seen.has(key)) {
+        seen.add(key);
+        names.push(clean);
+      }
+    });
+    const query = String(search ? search.value : '').trim().toLocaleLowerCase('id-ID');
+    const visible = names.filter(name => name.toLocaleLowerCase('id-ID').includes(query));
+    list.innerHTML = visible.length
+      ? visible.map(name => {
+          const selected = (state.draft.picIds || []).includes(name);
+          return "<button type='button' class='pw-item-pic-option " + (selected ? 'selected' : '') +
+            "' data-item-pic-select='" + escAttr(name) + "' aria-pressed='" + selected + "'>" +
+            "<span class='pw-item-pic-check'>" + (selected ? '✓' : '+') + "</span>" +
+            escAttr(name) + "</button>";
+        }).join('')
+      : "<div class='pw-item-editor-empty'>Tidak ada anggota tim yang cocok.</div>";
+
+    const selected = document.getElementById('pw-item-editor-pic-selected');
+    if (selected) {
+      selected.innerHTML = (state.draft.picIds || []).length
+        ? state.draft.picIds.map(name => "<span class='pw-item-pic-chip'>" + escAttr(name) + "</span>").join('')
+        : "<span class='pw-item-editor-muted'>Belum ada PIC dipilih.</span>";
+    }
+    const count = document.getElementById('pw-item-editor-pic-count');
+    if (count) count.textContent = (state.draft.picIds || []).length + ' PIC dipilih';
+  }
+
+  function updateItemEditorTotals() {
+    const state = itemEditorState;
+    if (!state) return;
+    const awal = itemEditorTotal('Awal');
+    const final = itemEditorTotal('Final');
+    const awalEl = document.getElementById('pw-item-editor-awal-total');
+    const finalEl = document.getElementById('pw-item-editor-final-total');
+    const effEl = document.getElementById('pw-item-editor-efficiency');
+    if (awalEl) awalEl.textContent = fmtIdr(awal);
+    if (finalEl) finalEl.textContent = fmtIdr(final);
+    if (effEl) {
+      const efficiency = efficiencyPct(awal, final == null ? awal : final);
+      effEl.textContent = efficiency == null ? '—' : fmtPct(efficiency);
+      effEl.classList.toggle('positive', efficiency != null && efficiency >= 0);
+      effEl.classList.toggle('negative', efficiency != null && efficiency < 0);
+    }
+    const awalLegacy = document.getElementById('pw-item-editor-awal-legacy');
+    const finalLegacy = document.getElementById('pw-item-editor-final-legacy');
+    if (awalLegacy) awalLegacy.hidden = !(state.draft.sphAwalUnit == null && state.draft.sphAwal != null && !state.clearAwal);
+    if (finalLegacy) finalLegacy.hidden = !(state.draft.sphFinalUnit == null && state.draft.sphFinal != null && !state.clearFinal);
+  }
+
+  function setItemEditorError(message) {
+    const node = document.getElementById('pw-item-editor-message');
+    if (node) {
+      node.textContent = message || '';
+      node.hidden = !message;
+    }
+  }
+
+  function renderProjectItemEditor() {
+    const state = itemEditorState;
+    if (!state) return;
+    const project = projects.find(item => String(item.id) === String(state.projectId));
+    if (!project) return;
+    const location = findProjectItem(project, state);
+    if (!location) return;
+    const item = state.draft;
+    const sow = project.sows[location.si];
+    const boq = sow.boqs[location.bi];
+    const isItemMode = project.sphMode === 'item';
+    const overlay = document.getElementById('pw-item-editor-overlay');
+    if (overlay) overlay.remove();
+
+    const html = "<div class='pw-item-editor-overlay' id='pw-item-editor-overlay'>" +
+      "<section class='pw-item-editor-dialog' role='dialog' aria-modal='true' aria-labelledby='pw-item-editor-title'>" +
+        "<header class='pw-item-editor-header'><div><span class='pw-kicker'>EDIT ITEM</span>" +
+          "<h2 id='pw-item-editor-title'>" + escAttr(item.product || 'Item tanpa nama') + "</h2>" +
+          "<p>" + escAttr(project.name || 'Project') + " · " + escAttr(sow.name || 'SoW tanpa nama') +
+          " · " + escAttr(boq.name || 'BoQ tanpa nama') + "</p></div>" +
+          "<button type='button' class='pw-item-editor-close' data-item-editor-close aria-label='Tutup'>×</button></header>" +
+        "<div class='pw-item-editor-body'>" +
+          "<div class='pw-item-editor-section'><div class='pw-item-editor-section-title'>Informasi produk</div>" +
+            "<label class='pw-item-field pw-item-field-wide'><span>Nama produk / service *</span>" +
+              "<input data-item-field='product' value='" + escAttr(item.product || '') + "' placeholder='Nama produk atau service' required></label>" +
+            "<div class='pw-item-editor-grid three'>" +
+              "<label class='pw-item-field'><span>Qty *</span><input type='number' min='0' step='any' data-item-field='qty' value='" + escAttr(item.qty ?? 1) + "'></label>" +
+              "<label class='pw-item-field'><span>UoM</span><input data-item-field='uom' value='" + escAttr(item.uom || '') + "' placeholder='Unit'></label>" +
+              "<label class='pw-item-field'><span>Vendor</span><input data-item-field='vendor' value='" + escAttr(item.vendor || '') + "' placeholder='Nama vendor'></label>" +
+            "</div>" +
+            "<label class='pw-item-field pw-item-field-wide'><span>Catatan / spesifikasi</span><textarea rows='3' data-item-field='notes' placeholder='Catatan tambahan (opsional)'>" + escAttr(item.notes || '') + "</textarea></label>" +
+          "</div>" +
+          "<div class='pw-item-editor-section'><div class='pw-item-editor-section-title'>Harga dan perhitungan</div>" +
+            (isItemMode
+              ? "<div class='pw-item-editor-grid two'>" +
+                  "<div class='pw-item-price-card'><label class='pw-item-field'><span>SPH Awal / Unit</span>" +
+                    "<input type='number' min='0' step='any' data-item-field='sphAwalUnit' value='" + escAttr(item.sphAwalUnit ?? '') + "' placeholder='Harga per unit'></label>" +
+                    "<div class='pw-item-total-row'><span>Total tersimpan / terhitung</span><strong id='pw-item-editor-awal-total'>" + fmtIdr(item.sphAwal) + "</strong></div>" +
+                    "<small class='pw-item-editor-legacy' id='pw-item-editor-awal-legacy' " + (item.sphAwalUnit == null && item.sphAwal != null ? '' : 'hidden') + ">Data lama menyimpan total langsung. Total ini akan dipertahankan jika harga per unit dibiarkan kosong.</small>" +
+                    "<button type='button' class='pw-item-clear-price' data-item-clear-price='Awal'>Hapus SPH Awal</button></div>" +
+                  "<div class='pw-item-price-card'><label class='pw-item-field'><span>SPH Final / Unit</span>" +
+                    "<input type='number' min='0' step='any' data-item-field='sphFinalUnit' value='" + escAttr(item.sphFinalUnit ?? '') + "' placeholder='Harga per unit'></label>" +
+                    "<div class='pw-item-total-row'><span>Total tersimpan / terhitung</span><strong id='pw-item-editor-final-total'>" + fmtIdr(item.sphFinal) + "</strong></div>" +
+                    "<small class='pw-item-editor-legacy' id='pw-item-editor-final-legacy' " + (item.sphFinalUnit == null && item.sphFinal != null ? '' : 'hidden') + ">Data lama menyimpan total langsung. Total ini akan dipertahankan jika harga per unit dibiarkan kosong.</small>" +
+                    "<button type='button' class='pw-item-clear-price' data-item-clear-price='Final'>Hapus SPH Final</button></div>" +
+                "</div>" +
+                "<div class='pw-item-editor-efficiency'>Efficiency <strong id='pw-item-editor-efficiency'>—</strong></div>"
+              : "<div class='pw-item-editor-legacy-mode'>Project ini menggunakan Mode SPH Manual Total Project. Harga SPH diatur pada tingkat project, bukan per item.</div>") +
+          "</div>" +
+          "<div class='pw-item-editor-section'><div class='pw-item-editor-section-title'>PIC item</div>" +
+            "<div class='pw-item-editor-pic-head'><strong>Anggota yang bertanggung jawab</strong><span id='pw-item-editor-pic-count'>" + (item.picIds || []).length + " PIC dipilih</span></div>" +
+            "<input id='pw-item-editor-pic-search' class='pw-item-editor-search' type='search' placeholder='Cari nama anggota tim…' autocomplete='off'>" +
+            "<div class='pw-item-editor-selected' id='pw-item-editor-pic-selected'></div>" +
+            "<div class='pw-item-editor-pic-options' id='pw-item-editor-pic-options'></div>" +
+          "</div>" +
+          "<div class='pw-item-editor-message' id='pw-item-editor-message' role='alert' hidden></div>" +
+        "</div>" +
+        "<footer class='pw-item-editor-footer'><button type='button' class='pw-item-delete' data-item-editor-delete>Hapus Item</button>" +
+          "<div><button type='button' class='mini-btn' data-item-editor-close>Batal</button>" +
+          "<button type='button' class='btn-primary' data-item-editor-save>Simpan Item</button></div></footer>" +
+      "</section></div>";
+
+    document.body.insertAdjacentHTML('beforeend', html);
+    renderItemEditorPicList();
+    updateItemEditorTotals();
+    bindProjectItemEditor();
+  }
+
+  function closeProjectItemEditor(force = false) {
+    if (!itemEditorState) return;
+    if (!force && itemEditorState.dirty &&
+        !window.confirm('Perubahan Item belum disimpan. Tutup tanpa menyimpan?')) return;
+    const overlay = document.getElementById('pw-item-editor-overlay');
+    if (overlay) overlay.remove();
+    itemEditorState = null;
+  }
+
+  function bindProjectItemEditor() {
+    const overlay = document.getElementById('pw-item-editor-overlay');
+    if (!overlay) return;
+
+    overlay.addEventListener('input', event => {
+      const target = event.target;
+      if (target.id === 'pw-item-editor-pic-search') {
+        renderItemEditorPicList();
+        return;
+      }
+      if (!target.dataset.itemField || !itemEditorState) return;
+      const field = target.dataset.itemField;
+      if (field === 'qty') {
+        itemEditorState.draft.qty = target.value === '' ? null : Number(target.value);
+      } else if (field === 'sphAwalUnit' || field === 'sphFinalUnit') {
+        itemEditorState.draft[field] = target.value === '' ? null : Number(target.value);
+        itemEditorState[field === 'sphAwalUnit' ? 'clearAwal' : 'clearFinal'] = false;
+      } else {
+        itemEditorState.draft[field] = target.value;
+      }
+      itemEditorState.dirty = true;
+      if (field === 'product') {
+        const title = document.getElementById('pw-item-editor-title');
+        if (title) title.textContent = target.value.trim() || 'Item tanpa nama';
+      }
+      updateItemEditorTotals();
+    });
+
+    overlay.addEventListener('click', async event => {
+      const closeButton = event.target.closest('[data-item-editor-close]');
+      if (closeButton) {
+        event.preventDefault();
+        closeProjectItemEditor();
+        return;
+      }
+      if (event.target === overlay) {
+        closeProjectItemEditor();
+        return;
+      }
+      const picButton = event.target.closest('[data-item-pic-select]');
+      if (picButton && itemEditorState) {
+        event.preventDefault();
+        const name = picButton.getAttribute('data-item-pic-select');
+        const list = itemEditorState.draft.picIds || (itemEditorState.draft.picIds = []);
+        const index = list.indexOf(name);
+        if (index >= 0) list.splice(index, 1);
+        else list.push(name);
+        itemEditorState.dirty = true;
+        renderItemEditorPicList();
+        return;
+      }
+      const clearButton = event.target.closest('[data-item-clear-price]');
+      if (clearButton && itemEditorState) {
+        const kind = clearButton.dataset.itemClearPrice;
+        const field = kind === 'Awal' ? 'sphAwalUnit' : 'sphFinalUnit';
+        itemEditorState.draft[field] = null;
+        itemEditorState.draft[kind === 'Awal' ? 'sphAwal' : 'sphFinal'] = null;
+        itemEditorState[kind === 'Awal' ? 'clearAwal' : 'clearFinal'] = true;
+        const input = overlay.querySelector("[data-item-field='" + field + "']");
+        if (input) input.value = '';
+        itemEditorState.dirty = true;
+        updateItemEditorTotals();
+        return;
+      }
+      const saveButton = event.target.closest('[data-item-editor-save]');
+      if (saveButton) {
+        event.preventDefault();
+        await saveProjectItemEditor();
+        return;
+      }
+      const deleteButton = event.target.closest('[data-item-editor-delete]');
+      if (deleteButton) {
+        event.preventDefault();
+        await deleteProjectItemFromEditor();
+      }
+    });
+
+    overlay.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeProjectItemEditor();
+      }
+    });
+  }
+
+  function validateProjectItemDraft(state) {
+    const draft = state.draft;
+    if (!String(draft.product || '').trim()) return 'Nama produk / service wajib diisi.';
+    if (draft.qty == null || !Number.isFinite(Number(draft.qty)) || Number(draft.qty) < 0) return 'Qty harus angka nol atau lebih.';
+    try {
+      if (state.projectSphMode === 'item') {
+        resolveItemPriceState(draft.sphAwalUnit, draft.qty, draft.sphAwal, state.clearAwal);
+        resolveItemPriceState(draft.sphFinalUnit, draft.qty, draft.sphFinal, state.clearFinal);
+      }
+    } catch (error) {
+      return error.message;
+    }
+    return '';
+  }
+
+  async function saveProjectItemEditor() {
+    const state = itemEditorState;
+    if (!state || state.saving) return;
+    const validation = validateProjectItemDraft(state);
+    if (validation) return setItemEditorError(validation);
+    if (!state.dirty) return closeProjectItemEditor(true);
+
+    const projectIndex = projects.findIndex(item => String(item.id) === String(state.projectId));
+    if (projectIndex < 0) return setItemEditorError('Project tidak ditemukan. Muat ulang halaman.');
+    const before = cloneWorkspaceValue(projects[projectIndex]);
+    const target = findProjectItem(projects[projectIndex], state);
+    if (!target) return setItemEditorError('Item tidak ditemukan. Tutup editor dan buka kembali item tersebut.');
+
+    const next = { ...target.item };
+    Object.assign(next, {
+      product: String(state.draft.product || '').trim(),
+      qty: Number(state.draft.qty),
+      uom: String(state.draft.uom || '').trim(),
+      vendor: String(state.draft.vendor || '').trim(),
+      notes: String(state.draft.notes || '').trim(),
+      picIds: Array.isArray(state.draft.picIds) ? [...state.draft.picIds] : []
+    });
+
+    if (state.projectSphMode === 'item') {
+      const awal = resolveItemPriceState(state.draft.sphAwalUnit, next.qty, target.item.sphAwal, state.clearAwal);
+      const final = resolveItemPriceState(state.draft.sphFinalUnit, next.qty, target.item.sphFinal, state.clearFinal);
+      next.sphAwalUnit = awal.unit;
+      next.sphAwal = awal.total;
+      next.sphFinalUnit = final.unit;
+      next.sphFinal = final.total;
+    }
+
+    projects[projectIndex].sows[target.si].boqs[target.bi].items[target.ii] = next;
+    state.saving = true;
+    const save = document.querySelector('[data-item-editor-save]');
+    if (save) { save.disabled = true; save.textContent = 'Menyimpan…'; }
+    setItemEditorError('Menyimpan perubahan item…');
+
+    const saved = await saveAll();
+    state.saving = false;
+    if (!saved) {
+      projects[projectIndex] = before;
+      render();
+      const retryButton = document.querySelector('[data-item-editor-save]');
+      if (retryButton) { retryButton.disabled = true; retryButton.textContent = 'Tidak dapat menyimpan'; }
+      setItemEditorError('Belum tersimpan. Draft tetap disimpan di editor ini, tetapi koneksi atau versi data perlu diperiksa sebelum mencoba lagi.');
+      return;
+    }
+
+    closeProjectItemEditor(true);
+    render();
+  }
+
+  async function deleteProjectItemFromEditor() {
+    const state = itemEditorState;
+    if (!state || state.saving) return;
+    const projectIndex = projects.findIndex(item => String(item.id) === String(state.projectId));
+    if (projectIndex < 0) return setItemEditorError('Project tidak ditemukan.');
+    const target = findProjectItem(projects[projectIndex], state);
+    if (!target) return setItemEditorError('Item tidak ditemukan.');
+    if (!window.confirm("Hapus item '" + (target.item.product || 'tanpa nama') + "' dari BoQ ini? Tindakan ini akan disimpan ke project.")) return;
+
+    const before = cloneWorkspaceValue(projects[projectIndex]);
+    projects[projectIndex].sows[target.si].boqs[target.bi].items.splice(target.ii, 1);
+    state.saving = true;
+    const saved = await saveAll();
+    state.saving = false;
+    if (!saved) {
+      projects[projectIndex] = before;
+      render();
+      setItemEditorError('Penghapusan belum tersimpan. Tidak ada item yang dihapus dari data server. Editor tetap terbuka.');
+      return;
+    }
+    closeProjectItemEditor(true);
+    render();
+  }
+
+  document.addEventListener('click', event => {
+    const editProject = event.target && event.target.closest
+      ? event.target.closest('[data-project-edit-open]')
+      : null;
+    if (editProject) {
+      event.preventDefault();
+      event.stopPropagation();
+      const projectId = String(editProject.getAttribute('data-project-edit-open') || '');
+      const project = projects.find(item => String(item.id) === projectId);
+      if (project) openProjectModal(project.id);
+      else alert('Project tidak ditemukan. Muat ulang halaman lalu coba lagi.');
+      return;
+    }
+
+    const editItem = event.target && event.target.closest
+      ? event.target.closest('[data-project-item-edit]')
+      : null;
+    if (editItem) {
+      event.preventDefault();
+      event.stopPropagation();
+      openProjectItemEditor(
+        editItem.getAttribute('data-project-id'),
+        Number(editItem.getAttribute('data-sow-index')),
+        Number(editItem.getAttribute('data-boq-index')),
+        Number(editItem.getAttribute('data-item-index')),
+        editItem.getAttribute('data-item-id') || ''
+      );
+    }
+  }, true);
+
+  function openProjectItemEditor(projectId, si, bi, ii, itemId) {
+    const project = projects.find(item => String(item.id) === String(projectId));
+    if (!project) return alert('Project tidak ditemukan.');
+    const state = { projectId: String(projectId), si, bi, ii, itemId: String(itemId || ''), projectSphMode: project.sphMode };
+    const target = findProjectItem(project, state);
+    if (!target) return alert('Item tidak ditemukan. Muat ulang Project Detail.');
+    state.si = target.si;
+    state.bi = target.bi;
+    state.ii = target.ii;
+    state.itemId = String(target.item.id || '');
+    state.draft = cloneWorkspaceValue(target.item);
+    if (!Array.isArray(state.draft.picIds)) state.draft.picIds = [];
+    state.dirty = false;
+    state.saving = false;
+    state.clearAwal = false;
+    state.clearFinal = false;
+    itemEditorState = state;
+    renderProjectItemEditor();
+  }
+
+  // Protect legacy SPH totals in the full Project editor as well.
+  window.syncModalData = function () {
+    if (!modal || modal.type !== 'project') return baseSyncModalData();
+    const previous = new Map();
+    (modal.data.sows || []).forEach((sow, si) => (sow.boqs || []).forEach((boq, bi) =>
+      (boq.items || []).forEach((item, ii) => previous.set(si + ':' + bi + ':' + ii, {
+        awal: item.sphAwal, final: item.sphFinal
+      }))
+    ));
+    baseSyncModalData();
+    document.querySelectorAll('.it-awal-unit, .it-final-unit').forEach(input => {
+      if (String(input.value || '').trim() !== '') return;
+      const [si, bi, ii] = input.dataset.path.split(':').map(Number);
+      const old = previous.get(si + ':' + bi + ':' + ii);
+      const item = modal.data.sows[si] && modal.data.sows[si].boqs[bi] && modal.data.sows[si].boqs[bi].items[ii];
+      if (!old || !item) return;
+      if (input.classList.contains('it-awal-unit') && old.awal != null) item.sphAwal = old.awal;
+      if (input.classList.contains('it-final-unit') && old.final != null) item.sphFinal = old.final;
+    });
+  };
+
+  // Projects form progressive disclosure: keep existing form fields and save pipeline.
 
   // Projects form progressive disclosure: keep the existing data model and save pipeline.
   const baseProjectModalHtml = projectModalHtml;
