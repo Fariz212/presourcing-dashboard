@@ -430,6 +430,7 @@ function renderProjects(){
             <option value="other">Other</option>
           </select>
         </div>
+        <div class="note">Idle warning: 8–14 hari tanpa aktivitas; critical: lebih dari 14 hari. Project lama tanpa timestamp aktivitas akan menampilkan “—” sampai ada update baru.</div>
         <div class="table-wrap">
           <table class="project-table">
             <thead><tr>
