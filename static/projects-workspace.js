@@ -9,20 +9,59 @@
   const baseWireEvents = wireEvents;
   let searchQuery = '';
   let queueFilter = 'all';
+  let workflowQueue = new Map();
+  let workflowQueueSummary = { action_required_count: 0, follow_up_due_count: 0, critical_count: 0, warning_count: 0 };
+  let workflowQueueLoaded = false;
+  let workflowQueueError = '';
+  let workflowQueuePromise = null;
 
+  function refreshWorkflowQueue(force = false) {
+    if (workflowQueuePromise) return workflowQueuePromise;
+    if (workflowQueueLoaded && !force) return Promise.resolve(true);
+    workflowQueueError = '';
+    workflowQueuePromise = fetch('/api/presourcing/workflow-queue', { cache: 'no-store' })
+      .then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success !== true) throw new Error(result.message || ('Workflow queue unavailable (HTTP ' + response.status + ').'));
+        workflowQueue = new Map((Array.isArray(result.items) ? result.items : []).map(item => [String(item.project_id), item]));
+        workflowQueueSummary = result.summary || workflowQueueSummary;
+        workflowQueueLoaded = true;
+        workflowQueueError = result.has_more ? 'Metadata follow-up menampilkan maksimal 2.000 waiting projects.' : '';
+        if (typeof activeTab !== 'undefined' && activeTab === 'projects') render();
+        return true;
+      })
+      .catch(error => {
+        workflowQueueError = error.message || 'Gagal memuat ringkasan follow-up.';
+        workflowQueueLoaded = false;
+        if (typeof activeTab !== 'undefined' && activeTab === 'projects') render();
+        return false;
+      })
+      .finally(() => { workflowQueuePromise = null; });
+    return workflowQueuePromise;
+  }
+
+  function waitingForLabel(item) {
+    const labels = { presales: 'Presales', sales: 'Sales', customer: 'Customer', internal_presourcing: 'Internal Presourcing', other: item && item.waiting_for_other ? item.waiting_for_other : 'Other' };
+    return item ? (labels[item.waiting_for] || 'Pihak belum diketahui') : '';
+  }
   function workflowStatus(project) {
     const labels = { ongoing: 'Ongoing', no_update: 'No Update', win: 'Win', lose: 'Lose' };
     return labels[project.status] || 'Not set';
   }
 
   function queueMatches(project) {
+    if (queueFilter === 'action_required') return project.status === 'no_update';
+    if (queueFilter === 'follow_up_due') {
+      const context = workflowQueue.get(String(project.id));
+      return Boolean(context && context.follow_up_due);
+    }
     if (queueFilter === 'active') return project.status === 'ongoing' || project.status === 'no_update';
-    if (queueFilter === 'no_update') return project.status === 'no_update';
     if (queueFilter === 'closed') return project.status === 'win' || project.status === 'lose';
     return true;
   }
 
   function renderProjects() {
+    if (!workflowQueueLoaded && !workflowQueuePromise) refreshWorkflowQueue();
     const query = String(searchQuery || '').trim().toLowerCase();
     const filtered = projects.filter(project => {
       if (filters.priority !== 'all' && project.priority !== filters.priority) return false;
@@ -40,13 +79,16 @@
     const active = projects.filter(project => project.status === 'ongoing' || project.status === 'no_update').length;
     const waiting = projects.filter(project => project.status === 'no_update').length;
     const closed = projects.filter(project => project.status === 'win' || project.status === 'lose').length;
+    const due = Number(workflowQueueSummary.follow_up_due_count) || 0;
+    const dueLabel = workflowQueueLoaded ? due : '…';
     const tabs = [
-      ['all', 'All Projects', total],
-      ['active', 'Active', active],
-      ['no_update', 'No Update', waiting],
-      ['closed', 'Closed', closed]
-    ].map(([key, label, amount]) =>
-      `<button type='button' class='project-queue-tab ${queueFilter === key ? 'active' : ''}' data-project-queue='${key}' aria-pressed='${queueFilter === key}'>${label}<strong>${amount}</strong></button>`
+      ['all', 'All Projects', total, false],
+      ['action_required', 'Action Required', waiting, false],
+      ['follow_up_due', 'Follow-up Due', dueLabel, !workflowQueueLoaded],
+      ['active', 'Active', active, false],
+      ['closed', 'Closed', closed, false]
+    ].map(([key, label, amount, disabled]) =>
+      `<button type='button' class='project-queue-tab ${queueFilter === key ? 'active' : ''}' data-project-queue='${key}' aria-pressed='${queueFilter === key}' ${disabled ? 'disabled' : ''}>${label}<strong>${amount}</strong></button>`
     ).join('');
 
     let rows = '';
@@ -58,13 +100,17 @@
         const efficiency = efficiencyPct(sph.awal, sph.final);
         const expanded = String(openProjectId) === String(project.id);
         const workflow = workflowStatus(project);
+        const queueContext = workflowQueue.get(String(project.id));
+        const queueMetaLine = queueContext
+          ? waitingForLabel(queueContext) + ' · ' + (queueContext.follow_up_due ? 'Follow-up due ' + workflowDate(queueContext.next_follow_up_at, false) : queueContext.next_follow_up_at ? 'Next follow-up ' + workflowDate(queueContext.next_follow_up_at, false) : 'Follow-up belum dijadwalkan')
+          : project.status === 'no_update' ? (workflowQueueLoaded ? 'Waiting context belum ditemukan' : 'Memuat waiting context…') : '';
         const pipeline = escAttr(project.pipelineStage) || '-';
         const progress = Number(project.progressPct) || 0;
         const row = `
           <tr class='proj-row ${expanded ? 'is-expanded' : ''}' data-open='${escAttr(project.id)}' aria-expanded='${expanded}'>
             <td><div class='project-row-name'>${escAttr(project.name) || 'Untitled project'}</div><div class='project-row-meta'>${project.leadId ? 'Lead: ' + escAttr(project.leadId) : 'Lead belum ditentukan'}</div></td>
             <td>${escAttr(project.requestorName) || '—'}<span class='project-row-meta'>${escAttr(project.requestorDept) || '—'}</span></td>
-            <td>${badgeStatus(getDynamicStatus(project))}<span class='project-row-meta project-workflow-${escAttr(project.status || 'unknown')}'>Workflow: ${workflow}</span></td>
+            <td>${badgeStatus(getDynamicStatus(project))}<span class='project-row-meta project-workflow-${escAttr(project.status || 'unknown')}'>Workflow: ${workflow}</span>${queueMetaLine ? `<span class='project-row-meta project-queue-context'>${escAttr(queueMetaLine)}</span>` : ''}${queueContext && queueContext.stagnation_level !== 'normal' ? `<span class='project-age-flag ${queueContext.stagnation_level}'>${queueContext.stagnation_level === 'critical' ? 'Stagnan >14 hari' : 'Perhatian ≥8 hari'}</span>` : ''}</td>
             <td><span class='project-pipeline-label'>${pipeline}</span><span class='project-row-meta'>${progress}%</span></td>
             <td class='num mono'>${fmtIdr(sph.awal)}</td>
             <td class='num mono'>${fmtIdr(sph.final)}</td>
@@ -81,6 +127,7 @@
           <div><div class='projects-eyebrow'>MATERIAL &amp; SERVICES</div><h2>Project Work Queue</h2><p>Temukan project yang perlu ditinjau dan lanjutkan tindakan dari satu tempat.</p></div>
           <button class='btn-primary' id='btn-new-project'>+ Project baru</button>
         </div>
+        ${workflowQueueError ? `<div class='project-queue-warning' role='status'><span>${escAttr(workflowQueueError)}</span><button type='button' class='mini-btn' id='project-queue-retry'>Coba muat ulang</button></div>` : ''}
         <div class='project-queue-summary' aria-label='Ringkasan project'>
           <div class='project-summary-item'><span>Total Projects</span><strong>${total}</strong></div>
           <div class='project-summary-item'><span>Active</span><strong>${active}</strong></div>
@@ -197,6 +244,8 @@
     document.querySelectorAll('[data-pw-report]').forEach(button => {
       button.onclick = event => { event.stopPropagation(); downloadProjectReport(button.dataset.pwReport); };
     });
+    const queueRetry = document.getElementById('project-queue-retry');
+    if (queueRetry) queueRetry.onclick = () => refreshWorkflowQueue(true);
     document.querySelectorAll('[data-project-queue]').forEach(button => {
       button.onclick = () => { queueFilter = button.dataset.projectQueue || 'all'; render(); };
     });
