@@ -358,7 +358,7 @@
       rows = "<tr><td colspan='7'><div class='pw-queue-empty'><strong>" +
         (projects.length ? 'Tidak ada project yang cocok' : 'Belum ada project') +
         "</strong><span>" + (projects.length ? 'Ubah kategori atau kriteria pencarian untuk melihat hasil lain.' : 'Buat project pertama untuk memulai antrean.') +
-        "</span>" + (projects.length ? "<button type='button' class='mini-btn' id='project-clear-filters'>Reset filter</button>" : '') +
+        "</span>" +
         "</div></td></tr>";
     } else {
       rows = filtered.map(project => {
@@ -380,8 +380,8 @@
               "<span>" + (waitingDays == null ? 'Usia tunggu tidak tersedia' : 'Sudah menunggu ' + waitingDays + ' hari') + "</span>" +
               "<span class='" + (queueContext.follow_up_due ? 'is-overdue' : 'is-scheduled') + "'>" + escAttr(followUpLabel(queueContext)) + "</span></div>"
             : "<div class='project-next-action is-missing'>Konteks menunggu belum tercatat</div>")
-          : "<div class='project-next-action'><strong>" + escAttr(project.pipelineStage || 'Tahap belum ditentukan') +
-            "</strong><span>Target RFS: " + escAttr(project.targetRfs ? formatQueueDate(project.targetRfs) : 'Belum diisi') + "</span></div>";
+          : "<div class='project-next-action'><strong>" + (isClosed ? 'Project ditutup' : 'Target RFS') +
+            "</strong><span>" + escAttr(project.targetRfs ? formatQueueDate(project.targetRfs) : 'Tanggal target belum diisi') + "</span></div>";
 
         const priority = priorityLabel(project.priority);
         const priorityClass = priority.toLowerCase();
@@ -510,10 +510,10 @@
         "<div><small>Next Follow-up</small><strong>" + escAttr(context.next_follow_up_at ? formatQueueDate(context.next_follow_up_at) : 'Belum dijadwalkan') + "</strong></div>" +
       "</div><div class='pw-waiting-alert " + level + "'><strong>" + escAttr(warningText) +
         "</strong><span class='" + followTone + "'>" + escAttr(followLabel) + "</span></div>";
-    } else if (isNoUpdate && data && !data.waiting_context) {
-      contextHtml = "<div class='pw-workflow-empty is-error'>Konteks penantian belum tercatat. Gunakan Quick Update untuk melengkapinya.</div>";
     } else if (isNoUpdate && data && data.load_error) {
       contextHtml = "<div class='pw-workflow-empty is-error'>" + escAttr(data.load_error) + "</div>";
+    } else if (isNoUpdate && data && !data.waiting_context) {
+      contextHtml = "<div class='pw-workflow-empty is-error'>Konteks penantian belum tercatat. Gunakan Quick Update untuk melengkapinya.</div>";
     } else if (isNoUpdate && !data) {
       contextHtml = "<div class='pw-workflow-empty'>Memuat konteks menunggu dan aktivitas…</div>";
     }
