@@ -7,6 +7,133 @@
   }
 
   const baseWireEvents = wireEvents;
+
+  // Projects form progressive disclosure: keep the existing data model and save pipeline.
+  const baseProjectModalHtml = projectModalHtml;
+  const baseWireModalEvents = wireModalEvents;
+  let pendingFormDisclosure = null;
+
+  function formDisclosure(className, token, title, meta, content, open) {
+    const details = document.createElement('details');
+    details.className = 'pw-form-disclosure ' + className;
+    if (open) details.open = true;
+
+    const summary = document.createElement('summary');
+    const code = document.createElement('span');
+    code.className = 'pw-form-token';
+    code.textContent = token;
+
+    const heading = document.createElement('span');
+    heading.className = 'pw-form-summary-title';
+    heading.textContent = title;
+
+    const context = document.createElement('span');
+    context.className = 'pw-form-summary-meta';
+    context.textContent = meta;
+
+    summary.append(code, heading, context);
+    details.append(summary, content);
+    return details;
+  }
+
+  function applyProjectFormDisclosures(root) {
+    const itemContainer = root.querySelector('#m-sph-item-container');
+    if (!itemContainer) return;
+
+    const pending = pendingFormDisclosure;
+    const sowBlocks = Array.from(itemContainer.children).filter(node => node.classList && node.classList.contains('sow-block'));
+
+    sowBlocks.forEach((sow, si) => {
+      const sowName = sow.querySelector('.sow-name')?.value.trim() || 'SoW belum dinamai';
+      const boqBlocks = Array.from(sow.children).filter(node => node.classList && node.classList.contains('boq-block'));
+      const sowItemCount = boqBlocks.reduce((sum, boq) => sum + Array.from(boq.children).filter(node => node.classList && node.classList.contains('item-block')).length, 0);
+      const sowOpen = si === 0 || (pending && pending.si === si);
+      
+      boqBlocks.forEach((boq, bi) => {
+        const boqName = boq.querySelector('.boq-name')?.value.trim() || 'BoQ belum dinamai';
+        const itemBlocks = Array.from(boq.children).filter(node => node.classList && node.classList.contains('item-block'));
+        const branchOpen = si === 0 && bi === 0;
+        const boqOpen = branchOpen || (pending && pending.si === si && pending.bi === bi);
+
+        itemBlocks.forEach((item, ii) => {
+          const product = item.querySelector('.it-product')?.value.trim() || 'Item belum diisi';
+          const qty = item.querySelector('.it-qty')?.value || '1';
+          const vendor = item.querySelector('.it-vendor')?.value.trim();
+          const meta = 'Qty ' + qty + (vendor ? ' · ' + vendor : '');
+          const itemOpen = (branchOpen && ii === 0) ||
+            (pending && pending.si === si && pending.bi === bi && pending.ii === ii);
+          const itemDetails = formDisclosure('pw-form-item', 'Item ' + (ii + 1), product, meta, item, Boolean(itemOpen));
+          boq.insertBefore(itemDetails, item);
+        });
+
+        const boqDetails = formDisclosure(
+          'pw-form-boq',
+          'B' + (bi + 1),
+          boqName,
+          itemBlocks.length + ' item',
+          boq,
+          Boolean(boqOpen)
+        );
+        sow.insertBefore(boqDetails, boq);
+      });
+
+      const sowDetails = formDisclosure(
+        'pw-form-sow',
+        'S' + (si + 1),
+        sowName,
+        boqBlocks.length + ' BoQ · ' + sowItemCount + ' item',
+        sow,
+        Boolean(sowOpen)
+      );
+      itemContainer.insertBefore(sowDetails, sow);
+    });
+  }
+
+  window.projectModalHtml = function (project, isNew) {
+    const template = document.createElement('template');
+    template.innerHTML = baseProjectModalHtml(project, isNew).trim();
+    const overlay = template.content.querySelector('#ov');
+    const modalElement = template.content.querySelector('.project-modal');
+    if (overlay) overlay.classList.add('pw-project-overlay');
+    if (modalElement) {
+      const heading = modalElement.querySelector('.modal-hd h3');
+      if (heading) heading.id = 'pw-project-modal-title';
+      modalElement.setAttribute('aria-labelledby', 'pw-project-modal-title');
+      applyProjectFormDisclosures(modalElement);
+    }
+    pendingFormDisclosure = null;
+    return template.innerHTML;
+  };
+
+  window.wireModalEvents = function () {
+    const remember = (element, resolver) => {
+      if (!element) return;
+      element.addEventListener('click', () => {
+        if (modal && modal.type === 'project') pendingFormDisclosure = resolver();
+      }, true);
+    };
+
+    remember(document.getElementById('m-add-sow'), () => ({
+      type: 'sow',
+      si: modal.data.sows.length
+    }));
+
+    document.querySelectorAll('[data-add-boq]').forEach(button => {
+      remember(button, () => {
+        const si = Number(button.dataset.addBoq);
+        return { type: 'boq', si, bi: modal.data.sows[si].boqs.length };
+      });
+    });
+
+    document.querySelectorAll('[data-add-item]').forEach(button => {
+      remember(button, () => {
+        const [si, bi] = button.dataset.addItem.split(':').map(Number);
+        return { type: 'item', si, bi, ii: modal.data.sows[si].boqs[bi].items.length };
+      });
+    });
+
+    baseWireModalEvents();
+  };
   let searchQuery = '';
   let queueFilter = 'all';
   let workflowQueue = new Map();
@@ -205,7 +332,7 @@
       <div class='detail-block project-workspace-detail'>
         <div class='pw-header'>
           <div><div class='pw-kicker'>PROJECT WORKSPACE</div><h3>${escAttr(project.name || 'Untitled project')}</h3><p>${escAttr(project.requestorName || 'Pemohon belum ditentukan')} · ${escAttr(project.requestorDept || 'Departemen belum ditentukan')}</p></div>
-          <div class='pw-primary-actions'><button class='mini-btn' type='button' data-workflow-quick='${id}'>Quick Update</button><button class='mini-btn' type='button' data-edit-project='${id}'>Edit Project</button></div>
+          <div class='pw-primary-actions'><button class='mini-btn' type='button' data-edit-project='${id}'>Edit Project</button></div>
         </div>
         <div class='pw-facts'>
           <div><span>Lead Resource</span><strong>${escAttr(project.leadId || '—')}</strong></div>
