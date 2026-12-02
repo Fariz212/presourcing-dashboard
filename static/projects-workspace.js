@@ -32,7 +32,7 @@
       console.error('Edit Project: gagal membuka form.', error);
       alert('Form Edit Project gagal dibuka. Periksa Console browser untuk detail error.');
     }
-  });
+  }, true);
 
   // Projects form progressive disclosure: keep the existing data model and save pipeline.
   const baseProjectModalHtml = projectModalHtml;
