@@ -454,7 +454,7 @@
         const row = "<tr class='proj-row " + (expanded ? 'is-expanded' : '') + "'>" +
           "<td><div class='project-row-title'><span class='project-priority-pill " + priorityClass + "'>" + escAttr(priority) + "</span>" +
           "<strong class='project-row-name'>" + (escAttr(project.name) || 'Untitled project') + "</strong></div>" +
-          "<div class='project-row-meta project-created-meta'>Dibuat " + escAttr(createdLabel) + "</div></td>" +
+          "</td>" +
           "<td><strong class='project-owner'>" + (escAttr(owner) || 'Lead belum ditentukan') + "</strong>" +
           "<span class='project-row-meta'>Pemohon: " + (escAttr(requester) || '—') + "</span>" +
           "<span class='project-row-meta'>" + (escAttr(requesterDept) || 'Departemen belum ditentukan') + "</span></td>" +
