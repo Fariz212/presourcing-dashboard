@@ -56,7 +56,7 @@ test('age ordering uses closed lead time for completed projects', () => {
     { id: 'short', name: 'Short', createdAt: dayString(-12), closedAt: dayString(-3) },
     { id: 'long', name: 'Long', createdAt: dayString(-50), closedAt: dayString(-5) }
   ];
-  assert.deepEqual(api.sortProjectQueue(projects).map(item => item.id), ['long', 'short']);
+  assert.deepEqual(Array.from(api.sortProjectQueue(projects), item => item.id), ['long', 'short']);
   assert.equal(api.projectElapsedDays(projects[1]), 45);
 });
 
