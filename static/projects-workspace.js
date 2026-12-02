@@ -13,12 +13,14 @@
   let workflowQueueSummary = { action_required_count: 0, follow_up_due_count: 0, critical_count: 0, warning_count: 0 };
   let workflowQueueLoaded = false;
   let workflowQueueError = '';
+  let workflowQueueTruncated = false;
   let workflowQueuePromise = null;
 
   function refreshWorkflowQueue(force = false) {
     if (workflowQueuePromise) return workflowQueuePromise;
     if (workflowQueueLoaded && !force) return Promise.resolve(true);
     workflowQueueError = '';
+    workflowQueueTruncated = false;
     workflowQueuePromise = fetch('/api/presourcing/workflow-queue', { cache: 'no-store' })
       .then(async response => {
         const result = await response.json().catch(() => ({}));
@@ -26,7 +28,8 @@
         workflowQueue = new Map((Array.isArray(result.items) ? result.items : []).map(item => [String(item.project_id), item]));
         workflowQueueSummary = result.summary || workflowQueueSummary;
         workflowQueueLoaded = true;
-        workflowQueueError = result.has_more ? 'Metadata follow-up menampilkan maksimal 2.000 waiting projects.' : '';
+        workflowQueueTruncated = Boolean(result.has_more);
+        workflowQueueError = '';
         if (typeof activeTab !== 'undefined' && activeTab === 'projects') render();
         return true;
       })
@@ -128,6 +131,7 @@
           <button class='btn-primary' id='btn-new-project'>+ Project baru</button>
         </div>
         ${workflowQueueError ? `<div class='project-queue-warning' role='status'><span>${escAttr(workflowQueueError)}</span><button type='button' class='mini-btn' id='project-queue-retry'>Coba muat ulang</button></div>` : ''}
+        ${workflowQueueTruncated ? `<div class='project-queue-warning' role='status'>Daftar detail waiting dibatasi 2.000 record. Angka ringkasan tetap menghitung seluruh data.</div>` : ''}
         <div class='project-queue-summary' aria-label='Ringkasan project'>
           <div class='project-summary-item'><span>Total Projects</span><strong>${total}</strong></div>
           <div class='project-summary-item'><span>Active</span><strong>${active}</strong></div>
@@ -259,6 +263,24 @@
         if (refreshed) { refreshed.focus(); refreshed.setSelectionRange(cursor, cursor); }
       };
     }
+  };
+
+  const baseLoadAll = loadAll;
+  window.loadAll = async function (...args) {
+    workflowQueueLoaded = false;
+    const result = await baseLoadAll(...args);
+    if (result && typeof activeTab !== 'undefined' && activeTab === 'projects') await refreshWorkflowQueue(true);
+    return result;
+  };
+
+  const baseSaveAll = saveAll;
+  window.saveAll = async function (options = {}) {
+    const result = await baseSaveAll(options);
+    if (result && typeof activeTab !== 'undefined' && activeTab === 'projects') {
+      workflowQueueLoaded = false;
+      await refreshWorkflowQueue(true);
+    }
+    return result;
   };
 
   console.info('Projects Work Queue enhancement loaded. Overview and Team & Load renderers are unchanged.');
