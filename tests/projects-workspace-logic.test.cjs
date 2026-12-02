@@ -36,7 +36,7 @@ test('default ordering is newest project first and missing creation dates stay l
     { id: 'new', name: 'Newest', createdAt: dayString(-1) },
     { id: 'unknown', name: 'Unknown date', createdAt: null }
   ];
-  assert.deepEqual(api.sortProjectQueue(projects).map(item => item.id), ['new', 'old', 'unknown']);
+  assert.deepEqual(Array.from(api.sortProjectQueue(projects), item => item.id), ['new', 'old', 'unknown']);
 });
 
 test('oldest ordering is chronological and missing dates stay last', () => {
@@ -60,11 +60,11 @@ test('age ordering uses closed lead time for completed projects', () => {
 });
 
 test('waiting and follow-up sorts use server-provided queue metrics', () => {
-  context.workflowQueue = new Map([
+  api.setWorkflowQueue(new Map([
     ['due-late', { waiting_elapsed_days: 16, follow_up_days_delta: -3 }],
     ['due-today', { waiting_elapsed_days: 9, follow_up_days_delta: 0 }],
     ['scheduled', { waiting_elapsed_days: 8, follow_up_days_delta: 4 }]
-  ]);
+  ]));
   const projects = [
     { id: 'scheduled', name: 'Scheduled', createdAt: dayString(-20) },
     { id: 'due-today', name: 'Due today', createdAt: dayString(-10) },
@@ -86,16 +86,13 @@ test('waiting age is server-authoritative and follow-up labels are unambiguous',
 });
 
 test('EWS uses Jakarta calendar day and distinguishes missing target from overdue', () => {
-  assert.deepEqual(api.projectEwsState({ status: 'ongoing', targetRfs: null }), {
-    label: 'Target RFS belum diisi',
-    tone: 'missing'
-  });
-  assert.deepEqual(api.projectEwsState({ status: 'ongoing', targetRfs: dayString(-2) }), {
-    label: 'Overdue 2 hari',
-    tone: 'critical'
-  });
-  assert.deepEqual(api.projectEwsState({ status: 'win', targetRfs: dayString(5) }), {
-    label: 'Selesai',
-    tone: 'complete'
-  });
+  const missing = api.projectEwsState({ status: 'ongoing', targetRfs: null });
+  assert.equal(missing.label, 'Target RFS belum diisi');
+  assert.equal(missing.tone, 'missing');
+  const overdue = api.projectEwsState({ status: 'ongoing', targetRfs: dayString(-2) });
+  assert.equal(overdue.label, 'Overdue 2 hari');
+  assert.equal(overdue.tone, 'critical');
+  const completed = api.projectEwsState({ status: 'win', targetRfs: dayString(5) });
+  assert.equal(completed.label, 'Selesai');
+  assert.equal(completed.tone, 'complete');
 });
