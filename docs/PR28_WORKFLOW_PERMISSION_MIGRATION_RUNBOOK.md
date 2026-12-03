@@ -50,6 +50,7 @@ Use the approved PostgreSQL administrator connection method. For a host-local Po
 
 ```bash
 df -h "$HOME"
+umask 077
 BACKUP_FILE="$HOME/presourcing_db_before_pr28_workflow_permissions_$(date +%Y%m%d_%H%M%S).dump"
 
 sudo -u postgres pg_dump -Fc -d presourcing_db > "$BACKUP_FILE"
