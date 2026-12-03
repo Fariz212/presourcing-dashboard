@@ -123,9 +123,10 @@ Only after the backup and preflight checks pass:
 
 ```bash
 sudo -u postgres psql -X -v ON_ERROR_STOP=1 \
-  -d presourcing_db \
-  -f "$MIGRATION_FILE"
+  -d presourcing_db < "$MIGRATION_FILE"
 ```
+
+Use stdin redirection here rather than `psql -f`: the migration file was created by the VPS login account with mode `600`, so the `postgres` OS account cannot open that file by path. The invoking shell opens it before `sudo` starts `psql`, preserving the restrictive file permissions while the SQL session still runs as the PostgreSQL administrator.
 
 The SQL file wraps the grants in a transaction. A SQL error should abort the command; capture the error and stop rather than retrying against a different database.
 
