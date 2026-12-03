@@ -55,6 +55,17 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
                 """
             )
             cursor.execute(migration_sql)
+            # Simulate the legacy broad direct grants observed on the VPS;
+            # the permission migration must narrow them back to least privilege.
+            cursor.execute(
+                """
+                GRANT SELECT, INSERT, UPDATE, DELETE
+                    ON TABLE public.project_status_history,
+                              public.project_activities,
+                              public.project_waiting_context
+                    TO presourcing_master;
+                """
+            )
             cursor.execute(permissions_migration_sql)
 
         cls.app = Flask(__name__)
