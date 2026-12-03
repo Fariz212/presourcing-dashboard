@@ -368,6 +368,17 @@ test('Project search rerender is debounced and preserves input cursor', () => {
   assert.match(source, /setSelectionRange\(selection, selection\)/);
 });
 
+test('pending Project search rerender is cancelled when a modal opens or the user leaves Projects', () => {
+  const searchHandlerStart = source.indexOf("search.oninput = () => {");
+  const searchHandlerEnd = source.indexOf("\n      };", searchHandlerStart);
+  assert.notEqual(searchHandlerStart, -1);
+  assert.notEqual(searchHandlerEnd, -1);
+  const searchHandler = source.slice(searchHandlerStart, searchHandlerEnd);
+  assert.match(searchHandler, /if \(!current \|\| \(typeof activeTab !== 'undefined' && activeTab !== 'projects'\) \|\| modal\)/);
+  assert.match(searchHandler, /searchRenderTimer = null;\s+return;/);
+  assert.match(searchHandler, /const selection = current\.selectionStart;/);
+});
+
 test('Team workload helper text includes both Ongoing and No Update', () => {
   assert.match(scriptSource, /Project berstatus Ongoing dan No Update/);
 });
