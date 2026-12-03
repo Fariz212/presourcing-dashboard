@@ -32,10 +32,11 @@ PR_BRANCH="fix/project-create-modal-and-overview-no-update-20261203"
 MIGRATION_PATH="migrations/presourcing_db/project_workflow_runtime_permissions_migration.sql"
 MIGRATION_FILE="/tmp/project_workflow_runtime_permissions_migration.sql"
 
+# Stop this block immediately if any command fails; do not reuse an older FETCH_HEAD.
+set -e
 git fetch --no-tags origin "$PR_BRANCH"
 git show "FETCH_HEAD:$MIGRATION_PATH" > "$MIGRATION_FILE"
 chmod 600 "$MIGRATION_FILE"
-
 test -s "$MIGRATION_FILE"
 sed -n '1,200p' "$MIGRATION_FILE"
 ```
@@ -49,6 +50,8 @@ This fetch updates Git's fetched-object metadata only; it does not switch the de
 Use the approved PostgreSQL administrator connection method. For a host-local PostgreSQL installation using peer authentication:
 
 ```bash
+# Stop immediately if the dump, archive check, or any validation command fails.
+set -e
 df -h "$HOME"
 umask 077
 BACKUP_FILE="$HOME/presourcing_db_before_pr28_workflow_permissions_$(date +%Y%m%d_%H%M%S).dump"
