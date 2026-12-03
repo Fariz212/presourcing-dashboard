@@ -488,7 +488,7 @@
 
   // Projects form progressive disclosure and save safety.
 
-  function formDisclosure(className, token, title, meta, content, open) {
+  function formDisclosure(className, token, title, meta, open) {
     const details = document.createElement('details');
     details.className = 'pw-form-disclosure ' + className;
     if (open) details.open = true;
@@ -507,8 +507,16 @@
     context.textContent = meta;
 
     summary.append(code, heading, context);
-    details.append(summary, content);
+    details.append(summary);
     return details;
+  }
+
+  // Move an existing form section only after its wrapper has been inserted
+  // at the original position. Moving it first makes insertBefore throw NotFoundError.
+  function wrapDisclosureNode(parent, content, disclosure) {
+    parent.insertBefore(disclosure, content);
+    disclosure.append(content);
+    return disclosure;
   }
 
   function applyProjectFormDisclosures(root) {
@@ -572,8 +580,8 @@
             }
           }
 
-          const itemDetails = formDisclosure('pw-form-item', 'Item ' + (ii + 1), product, meta, item, itemOpen);
-          boq.insertBefore(itemDetails, item);
+          const itemDetails = formDisclosure('pw-form-item', 'Item ' + (ii + 1), product, meta, itemOpen);
+          wrapDisclosureNode(boq, item, itemDetails);
         });
 
         const boqDetails = formDisclosure(
@@ -581,10 +589,9 @@
           'B' + (bi + 1),
           boqName,
           itemBlocks.length + ' item',
-          boq,
           Boolean(boqOpen)
         );
-        sow.insertBefore(boqDetails, boq);
+        wrapDisclosureNode(sow, boq, boqDetails);
       });
 
       const sowDetails = formDisclosure(
@@ -592,10 +599,9 @@
         'S' + (si + 1),
         sowName,
         boqBlocks.length + ' BoQ · ' + sowItemCount + ' item',
-        sow,
         Boolean(sowOpen)
       );
-      itemContainer.insertBefore(sowDetails, sow);
+      wrapDisclosureNode(itemContainer, sow, sowDetails);
     });
   }
 
