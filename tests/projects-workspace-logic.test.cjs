@@ -152,6 +152,7 @@ test('EWS uses Jakarta calendar day and distinguishes missing target from overdu
 
 
 const scriptSource = fs.readFileSync(path.join(__dirname, '..', 'static', 'script.js'), 'utf8');
+const workflowSource = fs.readFileSync(path.join(__dirname, '..', 'static', 'project-workflow.js'), 'utf8');
 
 test('Overview surfaces No Update count and label without changing health categories', () => {
   assert.match(scriptSource, /const ongoingProjects = projects\.filter\(p => p\.status === 'ongoing'\)\.length/);
@@ -445,4 +446,14 @@ test('scope validation exposes field-level accessibility feedback and clears it 
   assert.match(source, /function clearProjectScopeError\(\)/);
   assert.match(source, /target\.removeAttribute\('aria-invalid'\)/);
   assert.match(source, /clearProjectScopeError\(\);/);
+});
+
+
+test('Quick Update and Edit Project use the same canonical project status and refresh after save', () => {
+  assert.match(workflowSource, /const initialStatus = \['ongoing', 'no_update', 'win', 'lose'\]\.includes\(project\.status\)/);
+  assert.match(workflowSource, /payload\.status = status/);
+  assert.match(workflowSource, /endpoint = 'quick-update'/);
+  assert.match(workflowSource, /const refreshed = await loadAll\(\)/);
+  assert.match(scriptSource, /d\.status = val\('m-status'\)/);
+  assert.match(scriptSource, /No Update \(gunakan Quick Update\)/);
 });
