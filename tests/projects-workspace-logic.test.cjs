@@ -258,7 +258,7 @@ assert.notEqual(helperStart, -1, 'Project form and scope validation helpers must
 assert.notEqual(helperEnd, -1, 'Project form helper boundary must exist');
 const projectFormContext = vm.createContext({});
 const projectFormSource = source.slice(helperStart, helperEnd) +
-  '\\nglobalThis.__projectFormTest = { projectRequiredFieldError, scopeItemHasContent, scopeItemChanged, normalizeProjectScopeTree };\\n';
+  '\nglobalThis.__projectFormTest = { projectRequiredFieldError, scopeItemHasContent, scopeItemChanged, normalizeProjectScopeTree };\n';
 vm.runInContext(projectFormSource, projectFormContext, { filename: 'projects-workspace-form-helpers.js' });
 const projectFormApi = projectFormContext.__projectFormTest;
 
