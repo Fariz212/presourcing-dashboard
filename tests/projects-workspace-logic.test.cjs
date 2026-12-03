@@ -23,7 +23,7 @@ vm.runInContext(helperSource, context, { filename: 'projects-workspace-queue-hel
 const api = context.__queueTest;
 
 const wrapStart = source.indexOf('  function wrapDisclosureNode(');
-const wrapEnd = source.indexOf('\n  function formDisclosure(', wrapStart);
+const wrapEnd = source.indexOf('\n  function applyProjectFormDisclosures(', wrapStart);
 assert.notEqual(wrapStart, -1, 'safe disclosure wrapper helper must exist');
 assert.notEqual(wrapEnd, -1, 'safe disclosure wrapper helper boundary must exist');
 const wrapContext = vm.createContext({});
