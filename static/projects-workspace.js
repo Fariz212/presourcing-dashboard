@@ -924,13 +924,13 @@
         workflowQueueLoaded = true;
         workflowQueueTruncated = Boolean(result.has_more);
         workflowQueueError = '';
-        if (typeof activeTab !== 'undefined' && activeTab === 'projects') render();
+        if (typeof activeTab !== 'undefined' && activeTab === 'projects' && !modal) render();
         return true;
       })
       .catch(error => {
         workflowQueueError = error.message || 'Gagal memuat ringkasan follow-up.';
         workflowQueueLoaded = false;
-        if (typeof activeTab !== 'undefined' && activeTab === 'projects') render();
+        if (typeof activeTab !== 'undefined' && activeTab === 'projects' && !modal) render();
         return false;
       })
       .finally(() => { workflowQueuePromise = null; });
