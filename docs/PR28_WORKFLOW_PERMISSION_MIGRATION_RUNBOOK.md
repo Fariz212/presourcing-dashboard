@@ -131,7 +131,7 @@ sudo -u postgres psql -X -v ON_ERROR_STOP=1 \
 
 Use stdin redirection here rather than `psql -f`: the migration file was created by the VPS login account with mode `600`, so the `postgres` OS account cannot open that file by path. The invoking shell opens it before `sudo` starts `psql`, preserving the restrictive file permissions while the SQL session still runs as the PostgreSQL administrator.
 
-The SQL file wraps the grants in a transaction. A SQL error should abort the command; capture the error and stop rather than retrying against a different database.
+The SQL file wraps the permission reconciliation (REVOKE + GRANT) in a transaction. A SQL error should abort the command; capture the error and stop rather than retrying against a different database.
 
 ## 6. Verify table and sequence privileges
 
@@ -185,7 +185,7 @@ Expected: database is `presourcing_db`; database CONNECT, schema USAGE, required
 The SQL privilege check is not the same as an application acceptance test.
 
 After the permission checks pass:
-- Do not restart Gunicorn solely for these grants; PostgreSQL ACL changes take effect for subsequent statements in existing sessions.
+- Do not restart Gunicorn solely for these permission changes; PostgreSQL ACL changes take effect for subsequent statements in existing sessions.
 - Verify the workflow through the application using a designated test Project or a staging environment.
 - Confirm Quick Update to No Update, its Waiting Stage/Waiting For context, Follow-up, Response Received, and status persistence after reload.
 - Do not use a live business Project as a disposable test record unless its owner has approved the status/activity changes. Workflow history is intentionally retained.
@@ -198,6 +198,6 @@ Stop and report the exact error/output if:
 - The application role or any of the three workflow tables is missing.
 - A verified backup cannot be produced.
 - Any SQL statement fails.
-- Any post-migration privilege check is false.
+- Any required post-migration privilege is false, any forbidden privilege remains true, or any required sequence USAGE check is false.
 
 Do not restore the whole database for a failed permission-only migration. Do not run this migration in `leasing_db`, and do not modify or restart the production application as part of the database grant step.
