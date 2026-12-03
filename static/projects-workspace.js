@@ -16,6 +16,10 @@
   let projectFormDirty = false;
   let projectFormSaving = false;
   let itemEditorState = null;
+  let projectModalOpener = null;
+  let projectModalInitialRequired = null;
+  let projectModalInitialSows = [];
+  let searchRenderTimer = null;
 
   function resolveItemPriceState(unitValue, qtyValue, existingTotal, clear = false) {
     if (clear) return { unit: null, total: null };
@@ -57,6 +61,205 @@
       event.returnValue = '';
     }
   });
+
+  document.addEventListener('click', event => {
+    const opener = event.target && event.target.closest
+      ? event.target.closest('#btn-new-project, [data-edit-project], [data-project-edit-open]')
+      : null;
+    if (opener) projectModalOpener = opener;
+  }, true);
+
+  function restoreProjectModalFocus() {
+    const opener = projectModalOpener;
+    projectModalOpener = null;
+    window.requestAnimationFrame(() => {
+      const target = opener && opener.isConnected ? opener : document.getElementById('btn-new-project');
+      if (target && typeof target.focus === 'function') target.focus();
+    });
+  }
+
+
+  function projectRequiredFieldError(data, isNew, initial) {
+    const fields = [
+      { id: 'm-name', key: 'name', label: 'Nama Project' },
+      { id: 'm-req-name', key: 'requestorName', label: 'Pemohon' },
+      { id: 'm-req-dept', key: 'requestorDept', label: 'Departemen' }
+    ];
+    for (const field of fields) {
+      const value = String(data && data[field.key] != null ? data[field.key] : '').trim();
+      const original = String(initial && initial[field.key] != null ? initial[field.key] : '').trim();
+      if ((isNew || value !== original) && !value) {
+        return { id: field.id, message: field.label + ' wajib diisi.' };
+      }
+    }
+    return null;
+  }
+
+  function scopeItemHasContent(item) {
+    if (!item || typeof item !== 'object') return false;
+    const textFields = ['product', 'uom', 'vendor', 'notes'];
+    if (textFields.some(key => String(item[key] == null ? '' : item[key]).trim() !== '')) return true;
+    if ((Array.isArray(item.picIds) ? item.picIds : []).some(value => String(value || '').trim())) return true;
+    return ['sphAwalUnit', 'sphFinalUnit', 'sphAwal', 'sphFinal'].some(key =>
+      item[key] != null && item[key] !== ''
+    );
+  }
+
+  function scopeItemChanged(item, original) {
+    if (!original) return true;
+    const fields = ['product', 'qty', 'uom', 'vendor', 'notes', 'sphAwalUnit', 'sphFinalUnit', 'sphAwal', 'sphFinal'];
+    if (fields.some(key => String(item && item[key] != null ? item[key] : '') !==
+      String(original[key] != null ? original[key] : ''))) return true;
+    return JSON.stringify(Array.isArray(item && item.picIds) ? item.picIds : []) !==
+      JSON.stringify(Array.isArray(original.picIds) ? original.picIds : []);
+  }
+
+  function normalizeProjectScopeTree(sows, originalSows) {
+    const originalSowById = new Map((Array.isArray(originalSows) ? originalSows : [])
+      .filter(item => item && item.id != null).map(item => [String(item.id), item]));
+    const normalizedSows = [];
+    const currentSows = Array.isArray(sows) ? sows : [];
+
+    for (let si = 0; si < currentSows.length; si++) {
+      const sow = currentSows[si] || {};
+      const originalSow = sow.id == null ? null : originalSowById.get(String(sow.id));
+      const originalBoqById = new Map((originalSow && Array.isArray(originalSow.boqs) ? originalSow.boqs : [])
+        .filter(item => item && item.id != null).map(item => [String(item.id), item]));
+      const normalizedBoqs = [];
+      let descendantChanged = false;
+      const currentBoqs = Array.isArray(sow.boqs) ? sow.boqs : [];
+
+      for (let bi = 0; bi < currentBoqs.length; bi++) {
+        const boq = currentBoqs[bi] || {};
+        const originalBoq = boq.id == null ? null : originalBoqById.get(String(boq.id));
+        const originalItemById = new Map((originalBoq && Array.isArray(originalBoq.items) ? originalBoq.items : [])
+          .filter(item => item && item.id != null).map(item => [String(item.id), item]));
+        const normalizedItems = [];
+        let itemsChanged = false;
+        const currentItems = Array.isArray(boq.items) ? boq.items : [];
+
+        for (let ii = 0; ii < currentItems.length; ii++) {
+          const item = currentItems[ii] || {};
+          if (!scopeItemHasContent(item)) {
+            const oldItem = item.id == null ? null : originalItemById.get(String(item.id));
+            if (oldItem) itemsChanged = true;
+            continue;
+          }
+          const originalItem = item.id == null ? null : originalItemById.get(String(item.id));
+          const changed = scopeItemChanged(item, originalItem);
+          if (changed && !String(item.product || '').trim()) {
+            return {
+              sows: currentSows,
+              error: {
+                message: 'Nama produk / service wajib diisi untuk item yang sudah mulai diisi.',
+                selector: ".it-product[data-path='" + si + ':' + bi + ':' + ii + "']"
+              }
+            };
+          }
+          if (changed) itemsChanged = true;
+          normalizedItems.push(item);
+        }
+
+        const boqName = String(boq.name || '').trim();
+        const boqChanged = !originalBoq ||
+          boqName !== String(originalBoq.name || '').trim() ||
+          itemsChanged ||
+          normalizedItems.length !== (Array.isArray(originalBoq && originalBoq.items) ? originalBoq.items.filter(scopeItemHasContent).length : 0);
+        const boqHasContent = Boolean(boqName || normalizedItems.length);
+        if (!boqHasContent) continue;
+        if (boqChanged && !boqName) {
+          return {
+            sows: currentSows,
+            error: {
+              message: 'Nama BoQ wajib diisi untuk scope yang mulai dilengkapi.',
+              selector: ".boq-name[data-si='" + si + "'][data-bi='" + bi + "']"
+            }
+          };
+        }
+        if (boqChanged && !normalizedItems.length) {
+          return {
+            sows: currentSows,
+            error: {
+              message: 'Tambahkan minimal satu item produk / service pada BoQ ini.',
+              selector: ".it-product[data-path='" + si + ':' + bi + ":0']"
+            }
+          };
+        }
+        if (boqChanged) descendantChanged = true;
+        normalizedBoqs.push({ ...boq, items: normalizedItems });
+      }
+
+      const sowName = String(sow.name || '').trim();
+      const sowChanged = !originalSow ||
+        sowName !== String(originalSow.name || '').trim() ||
+        descendantChanged ||
+        normalizedBoqs.length !== (Array.isArray(originalSow && originalSow.boqs) ? originalSow.boqs.filter(boq => {
+          const originalItems = Array.isArray(boq.items) ? boq.items : [];
+          return String(boq.name || '').trim() || originalItems.some(scopeItemHasContent);
+        }).length : 0);
+      const sowHasContent = Boolean(sowName || normalizedBoqs.length);
+      if (!sowHasContent) continue;
+      if (sowChanged && !sowName) {
+        return {
+          sows: currentSows,
+          error: {
+            message: 'Nama Scope of Work wajib diisi untuk scope yang mulai dilengkapi.',
+            selector: ".sow-name[data-si='" + si + "']"
+          }
+        };
+      }
+      if (sowChanged && !normalizedBoqs.length) {
+        return {
+          sows: currentSows,
+          error: {
+            message: 'Tambahkan minimal satu BoQ pada Scope of Work ini.',
+            selector: ".boq-name[data-si='" + si + "'][data-bi='0']"
+          }
+        };
+      }
+      normalizedSows.push({ ...sow, boqs: normalizedBoqs });
+    }
+    return { sows: normalizedSows, error: null };
+  }
+
+  function showProjectFieldError(error) {
+    const input = document.getElementById(error.id);
+    const message = document.getElementById(error.id + '-error');
+    if (input) input.setAttribute('aria-invalid', 'true');
+    if (message) {
+      message.textContent = error.message;
+      message.hidden = false;
+    }
+    if (input) input.focus();
+  }
+
+  function clearProjectFieldError(id) {
+    const input = document.getElementById(id);
+    const message = document.getElementById(id + '-error');
+    if (input) input.removeAttribute('aria-invalid');
+    if (message) {
+      message.textContent = '';
+      message.hidden = true;
+    }
+  }
+
+  function showProjectScopeError(error) {
+    const message = document.getElementById('pw-scope-validation-message');
+    if (message) {
+      message.textContent = error.message;
+      message.hidden = false;
+    }
+    if (!error.selector) return;
+    const target = document.querySelector(error.selector);
+    if (!target) return;
+    let parent = target.parentElement;
+    while (parent) {
+      if (parent.tagName === 'DETAILS') parent.open = true;
+      if (parent.classList && parent.classList.contains('pw-project-overlay')) break;
+      parent = parent.parentElement;
+    }
+    target.focus();
+  }
 
   function findProjectItem(project, state) {
     const sows = Array.isArray(project.sows) ? project.sows : [];
@@ -610,6 +813,12 @@
       trackedProjectModalData = modal.data;
       projectFormDirty = false;
       projectFormSaving = false;
+      projectModalInitialRequired = {
+        name: String(project.name || ''),
+        requestorName: String(project.requestorName || ''),
+        requestorDept: String(project.requestorDept || '')
+      };
+      projectModalInitialSows = cloneWorkspaceValue(Array.isArray(project.sows) ? project.sows : []);
     }
     const template = document.createElement('template');
     template.innerHTML = baseProjectModalHtml(project, isNew).trim();
@@ -619,7 +828,10 @@
     if (modalElement) {
       const heading = modalElement.querySelector('.modal-hd h3');
       if (heading) heading.id = 'pw-project-modal-title';
+      modalElement.setAttribute('role', 'dialog');
+      modalElement.setAttribute('aria-modal', 'true');
       modalElement.setAttribute('aria-labelledby', 'pw-project-modal-title');
+      modalElement.setAttribute('tabindex', '-1');
       applyProjectFormDisclosures(modalElement);
       const saveButton = modalElement.querySelector('#m-save');
       if (saveButton && projectFormSaving) {
@@ -719,6 +931,45 @@
     baseWireModalEvents();
 
     if (modal && modal.type === 'project') {
+      const dialog = document.querySelector('.pw-project-overlay .project-modal');
+      if (dialog) {
+        dialog.addEventListener('input', event => {
+          const id = event.target && event.target.id;
+          if (['m-name', 'm-req-name', 'm-req-dept'].includes(id) && String(event.target.value || '').trim()) {
+            clearProjectFieldError(id);
+          }
+        });
+        dialog.addEventListener('keydown', event => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            const cancel = document.getElementById('m-cancel') || document.getElementById('m-close');
+            if (cancel) cancel.click();
+            return;
+          }
+          if (event.key !== 'Tab') return;
+          const focusable = Array.from(dialog.querySelectorAll(
+            "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+          )).filter(element => !element.hidden && element.getAttribute('aria-hidden') !== 'true' && element.getClientRects().length > 0);
+          if (!focusable.length) {
+            event.preventDefault();
+            dialog.focus();
+            return;
+          }
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+            event.preventDefault();
+            first.focus();
+          }
+        });
+        const initialFocus = dialog.querySelector('#m-name') || dialog;
+        window.requestAnimationFrame(() => {
+          if (dialog.isConnected && initialFocus && typeof initialFocus.focus === 'function') initialFocus.focus();
+        });
+      }
       const canDiscard = () => !projectFormDirty ||
         window.confirm('Ada perubahan Project yang belum disimpan. Tutup tanpa menyimpan?');
       const wrapClose = (element, shouldClose) => {
@@ -732,7 +983,11 @@
           }
           projectFormDirty = false;
           trackedProjectModalData = null;
-          return original.call(this, event);
+          projectModalInitialRequired = null;
+          projectModalInitialSows = [];
+          const result = original.call(this, event);
+          restoreProjectModalFocus();
+          return result;
         };
       };
       wrapClose(document.getElementById('m-close'), () => true);
@@ -746,6 +1001,26 @@
           if (projectFormSaving || !modal || modal.type !== 'project') return;
           syncModalData();
           const data = modal.data;
+          const fieldError = projectRequiredFieldError(data, Boolean(modal.isNew), projectModalInitialRequired);
+          if (fieldError) {
+            showProjectFieldError(fieldError);
+            return;
+          }
+          ['m-name', 'm-req-name', 'm-req-dept'].forEach(clearProjectFieldError);
+
+          if (data.sphMode === 'item' || modal.isNew) {
+            const scopeResult = normalizeProjectScopeTree(data.sows, projectModalInitialSows);
+            if (scopeResult.error) {
+              showProjectScopeError(scopeResult.error);
+              return;
+            }
+            const scopeMessage = document.getElementById('pw-scope-validation-message');
+            if (scopeMessage) {
+              scopeMessage.textContent = '';
+              scopeMessage.hidden = true;
+            }
+            data.sows = scopeResult.sows;
+          }
           const index = projects.findIndex(project => String(project.id) === String(data.id));
           const previous = index >= 0 ? projects[index] : null;
           if (index >= 0) projects[index] = data;
@@ -770,8 +1045,11 @@
           modal = null;
           projectFormDirty = false;
           trackedProjectModalData = null;
+          projectModalInitialRequired = null;
+          projectModalInitialSows = [];
           render();
-          if (projectId && String(openProjectId) === String(projectId)) {
+          restoreProjectModalFocus();
+          if (projectId && String(openProjectId) === String(projectId))
             workflowCache.delete(String(projectId));
             loadProjectWorkflow(projectId);
           }
@@ -1380,9 +1658,18 @@
       search.oninput = () => {
         searchQuery = search.value;
         const cursor = search.selectionStart;
-        render();
-        const refreshed = document.getElementById('project-search');
-        if (refreshed) { refreshed.focus(); refreshed.setSelectionRange(cursor, cursor); }
+        if (searchRenderTimer) window.clearTimeout(searchRenderTimer);
+        searchRenderTimer = window.setTimeout(() => {
+          const current = document.getElementById('project-search');
+          const selection = current ? current.selectionStart : cursor;
+          render();
+          const refreshed = document.getElementById('project-search');
+          if (refreshed) {
+            refreshed.focus();
+            if (typeof refreshed.setSelectionRange === 'function') refreshed.setSelectionRange(selection, selection);
+          }
+          searchRenderTimer = null;
+        }, 180);
       };
     }
   };
