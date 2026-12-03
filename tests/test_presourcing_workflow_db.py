@@ -36,16 +36,11 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
         permissions_migration_sql = permissions_migration_path.read_text(encoding="utf-8")
 
         with cls.connection.cursor() as cursor:
+            cursor.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", ("presourcing_master",))
+            if cursor.fetchone() is None:
+                cursor.execute("CREATE ROLE presourcing_master NOLOGIN")
             cursor.execute(
                 """
-                DO $
-                BEGIN
-                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'presourcing_master') THEN
-                        EXECUTE 'CREATE ROLE presourcing_master NOLOGIN';
-                    END IF;
-                END
-                $;
-
                 DROP TABLE IF EXISTS public.project_status_history CASCADE;
                 DROP TABLE IF EXISTS public.project_activities CASCADE;
                 DROP TABLE IF EXISTS public.project_waiting_context CASCADE;
