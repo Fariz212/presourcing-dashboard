@@ -177,7 +177,7 @@
             sows: currentSows,
             error: {
               message: 'Tambahkan minimal satu item produk / service pada BoQ ini.',
-              selector: ".it-product[data-path='" + si + ':' + bi + ":0']"
+              selector: ".boq-name[data-si='" + si + "'][data-bi='" + bi + "']"
             }
           };
         }
@@ -209,7 +209,7 @@
           sows: currentSows,
           error: {
             message: 'Tambahkan minimal satu BoQ pada Scope of Work ini.',
-            selector: ".boq-name[data-si='" + si + "'][data-bi='0']"
+            selector: ".sow-name[data-si='" + si + "']"
           }
         };
       }
