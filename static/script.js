@@ -589,6 +589,8 @@ function renderOverview() {
   );
 
   const activeProjects = activeProjectsData.length;
+  const ongoingProjects = projects.filter(p => p.status === 'ongoing').length;
+  const noUpdateProjects = projects.filter(p => p.status === 'no_update').length;
 
   activeProjectsData.forEach(p => {
     let stage = parseInt(
@@ -730,6 +732,8 @@ function renderOverview() {
       
       .exec-project-name { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: #0F172A; }
       .exec-project-pic { margin-top: 2px; color: #94A3B8; font-size: 8px; }
+      .exec-status-stack { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+      .exec-no-update-badge { display: inline-flex; align-items: center; padding: 2px 5px; border: 1px solid #FDE68A; border-radius: 4px; background: #FFFBEB; color: #92400E; font-size: 8px; line-height: 1.3; font-weight: 700; white-space: nowrap; }
       .exec-progress { display: flex; align-items: center; gap: 4px; }
       .exec-progress-value { width: 25px; text-align: right; font-size: 8.5px; font-weight: 600; }
       .exec-progress-bg { width: 38px; height: 4px; border-radius: 8px; overflow: hidden; background: #E2E8F0; }
@@ -777,13 +781,16 @@ function renderOverview() {
   `;
 
   const sortedProjects = [...projects].sort((a, b) => new Date(a.targetRfs || '2099-12-31') - new Date(b.targetRfs || '2099-12-31'));
+  const noUpdateBadge = project => project.status === 'no_update'
+    ? "<span class='exec-no-update-badge'>No Update</span>"
+    : '';
   let overviewRows = '';
   
   sortedProjects.forEach((p, idx) => {
     const sph = projectSph(p);
     const progress = Math.max(0, Math.min(100, Number(p.progressPct) || 0));
     const rfs = p.targetRfs ? new Date(p.targetRfs).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-    overviewRows += `<tr><td>${idx + 1}</td><td><div class="exec-project-name" title="${escAttr(p.name)}">${escAttr(p.name)}</div><div class="exec-project-pic">${escAttr(p.requestorDept || '—')}</div></td><td class="mono">${valToM(sph.awal)} M</td><td>${escAttr(p.leadId || '—')}</td><td style="white-space:nowrap">${rfs}</td><td>${badgeStatus(getDynamicStatus(p))}</td><td><div class="exec-progress"><span class="exec-progress-value">${progress}%</span><div class="exec-progress-bg"><div class="exec-progress-fill" style="width:${progress}%"></div></div></div></td></tr>`;
+    overviewRows += `<tr><td>${idx + 1}</td><td><div class="exec-project-name" title="${escAttr(p.name)}">${escAttr(p.name)}</div><div class="exec-project-pic">${escAttr(p.requestorDept || '—')}</div></td><td class="mono">${valToM(sph.awal)} M</td><td>${escAttr(p.leadId || '—')}</td><td style="white-space:nowrap">${rfs}</td><td><div class="exec-status-stack">${badgeStatus(getDynamicStatus(p))}${noUpdateBadge(p)}</div></td><td><div class="exec-progress"><span class="exec-progress-value">${progress}%</span><div class="exec-progress-bg"><div class="exec-progress-fill" style="width:${progress}%"></div></div></div></td></tr>`;
   });
 
   if (!overviewRows) overviewRows = `<tr><td colspan="7" style="text-align:center; padding:25px; color:#94A3B8;">Belum ada project.</td></tr>`;
@@ -794,7 +801,7 @@ function renderOverview() {
   warningProjects.slice(0, 5).forEach(p => {
     const progress = Number(p.progressPct) || 0;
     const rfs = p.targetRfs ? new Date(p.targetRfs).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) : '—';
-    warningRows += `<tr><td><div class="exec-project-name">${escAttr(p.name)}</div><div class="exec-project-pic">PIC: ${escAttr(p.leadId || '—')}</div></td><td style="white-space:nowrap">${rfs}</td><td><strong>${progress}%</strong></td><td>${badgeStatus(getDynamicStatus(p))}</td></tr>`;
+    warningRows += `<tr><td><div class="exec-project-name">${escAttr(p.name)}</div><div class="exec-project-pic">PIC: ${escAttr(p.leadId || '—')}</div></td><td style="white-space:nowrap">${rfs}</td><td><strong>${progress}%</strong></td><td><div class="exec-status-stack">${badgeStatus(getDynamicStatus(p))}${noUpdateBadge(p)}</div></td></tr>`;
   });
 
   if (!warningRows) warningRows = `<tr><td colspan="4" style="text-align:center; padding:18px; color:#15803D;">✓ Tidak ada project yang perlu perhatian</td></tr>`;
@@ -813,7 +820,7 @@ function renderOverview() {
 
   return dashStyles + `
     <div class="exec-kpis">
-      <div class="exec-kpi"><div class="exec-kpi-icon" style="color:#0284C7;">▣</div><div><div class="exec-kpi-label">Total Project</div><div class="exec-kpi-value">${totalProj}</div><div class="exec-kpi-meta">${activeProjects} active projects</div></div></div>
+      <div class="exec-kpi"><div class="exec-kpi-icon" style="color:#0284C7;">▣</div><div><div class="exec-kpi-label">Total Project</div><div class="exec-kpi-value">${totalProj}</div><div class="exec-kpi-meta">${ongoingProjects} Ongoing · ${noUpdateProjects} No Update</div></div></div>
       <div class="exec-kpi"><div class="exec-kpi-icon" style="color:#4F46E5;">◉</div><div><div class="exec-kpi-label">Total Project Value</div><div class="exec-kpi-value" style="font-size:15px;">Rp ${valToM(totalVal)} M</div><div class="exec-kpi-meta">Est. project value</div></div></div>
       <div class="exec-kpi green"><div class="exec-kpi-icon" style="color:#16A34A; background:#F0FDF4;">✓</div><div style="width:100%;"><div class="exec-kpi-label">On Track</div><div class="exec-kpi-value">${sCount['On Track']} <small>${getPct(sCount['On Track'])}%</small></div><div class="exec-kpi-progress"><span style="width:${getPct(sCount['On Track'])}%; background:#16A34A;"></span></div></div></div>
       <div class="exec-kpi yellow"><div class="exec-kpi-icon" style="color:#D97706; background:#FFFBEB;">!</div><div style="width:100%;"><div class="exec-kpi-label">At Risk</div><div class="exec-kpi-value">${atRisk} <small style="color:#D97706;">${getPct(atRisk)}%</small></div><div class="exec-kpi-progress"><span style="width:${getPct(atRisk)}%; background:#F59E0B;"></span></div></div></div>
