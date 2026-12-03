@@ -159,6 +159,8 @@ SELECT
     has_table_privilege('presourcing_master', 'public.project_activities', 'UPDATE') AS activities_update,
     has_table_privilege('presourcing_master', 'public.project_activities', 'DELETE') AS activities_delete,
     has_table_privilege('presourcing_master', 'public.project_waiting_context', 'DELETE') AS waiting_delete;
+
+SELECT
     has_sequence_privilege(
         'presourcing_master',
         pg_get_serial_sequence('public.project_status_history', 'id'),
