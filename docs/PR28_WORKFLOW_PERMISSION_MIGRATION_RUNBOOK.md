@@ -7,7 +7,7 @@
 
 ## Scope and safety
 
-This is a permission-only migration. It grants the application role the table and identity-sequence privileges required by the Presourcing workflow routes. It does not create, alter, truncate, or delete tables or business records.
+This is a permission-only migration. It reconciles the application role's direct table privileges: it revokes excess UPDATE/DELETE access from append-only history/activity tables and DELETE access from waiting context, then grants the required table and identity-sequence privileges. It does not create, alter, truncate, or delete tables or business records.
 
 **Never execute this migration against `leasing_db`.** PostgreSQL grants are database-local. The application currently uses the same configured database role for both connection pools, but this migration must be executed only while connected to `presourcing_db`.
 
@@ -41,7 +41,7 @@ test -s "$MIGRATION_FILE"
 sed -n '1,200p' "$MIGRATION_FILE"
 ```
 
-Inspect the SQL. It should contain only the intended `GRANT` statements and identity-sequence grant block. Stop if the file is missing or differs from the reviewed migration in PR #28.
+Inspect the SQL. It should contain only the intended `REVOKE` and `GRANT` statements and identity-sequence grant block. The REVOKE statements must be limited to the three named workflow tables and `presourcing_master`. Stop if the file is missing or differs from the reviewed migration in PR #28.
 
 This fetch updates Git's fetched-object metadata only; it does not switch the deployment branch or modify the working tree.
 
@@ -154,6 +154,11 @@ SELECT
     has_table_privilege('presourcing_master', 'public.project_waiting_context', 'UPDATE') AS waiting_update;
 
 SELECT
+    has_table_privilege('presourcing_master', 'public.project_status_history', 'UPDATE') AS history_update,
+    has_table_privilege('presourcing_master', 'public.project_status_history', 'DELETE') AS history_delete,
+    has_table_privilege('presourcing_master', 'public.project_activities', 'UPDATE') AS activities_update,
+    has_table_privilege('presourcing_master', 'public.project_activities', 'DELETE') AS activities_delete,
+    has_table_privilege('presourcing_master', 'public.project_waiting_context', 'DELETE') AS waiting_delete;
     has_sequence_privilege(
         'presourcing_master',
         pg_get_serial_sequence('public.project_status_history', 'id'),
@@ -171,7 +176,7 @@ SELECT
     ) AS waiting_sequence_usage;
 ```
 
-Expected: database is `presourcing_db`, database CONNECT and schema USAGE are `true`, and every required table privilege is `true`. If any result is false or a sequence resolves to NULL, stop and report the output. Do not grant broad privileges such as `ALL ON ALL TABLES IN SCHEMA public`.
+Expected: database is `presourcing_db`; database CONNECT, schema USAGE, required table privileges, and all three sequence USAGE checks are `true`. The excess privileges must be `false`: history UPDATE/DELETE, activities UPDATE/DELETE, and waiting-context DELETE. If a required privilege is false, an excess privilege is true, or a sequence resolves to NULL, stop and report the output. Do not grant broad privileges such as `ALL ON ALL TABLES IN SCHEMA public`.
 
 ## 7. Runtime verification
 
