@@ -1,6 +1,32 @@
 // Project workflow UI. Loaded before static/script.js so the dashboard can call these helpers.
 const workflowCache = new Map();
 const workflowRequests = new Map();
+let workflowModalOpener = null;
+let workflowModalProjectId = '';
+
+function quickUpdateValidationError(status, waitingStage, waitingFor, waitingForOther) {
+  if (status !== 'no_update') return null;
+  if (!String(waitingStage || '').trim()) {
+    return { fieldId: 'wf-waiting-stage', message: 'Waiting Stage wajib dipilih sebelum status No Update disimpan.' };
+  }
+  if (!String(waitingFor || '').trim()) {
+    return { fieldId: 'wf-waiting-for', message: 'Waiting For wajib dipilih sebelum status No Update disimpan.' };
+  }
+  if (waitingFor === 'other' && !String(waitingForOther || '').trim()) {
+    return { fieldId: 'wf-waiting-other', message: 'Jelaskan pihak yang dimaksud pada pilihan Other.' };
+  }
+  return null;
+}
+
+function followUpValidationError(note, nextFollowUpAt) {
+  if (!String(note || '').trim()) {
+    return { fieldId: 'wf-note', message: 'Ringkasan Follow-up wajib diisi.' };
+  }
+  if (!String(nextFollowUpAt || '').trim()) {
+    return { fieldId: 'wf-next-date', message: 'Next Follow-up wajib ditentukan.' };
+  }
+  return null;
+}
 
 function workflowLabel(value, labels) {
   return labels[value] || String(value || '—').replaceAll('_', ' ');
@@ -125,11 +151,33 @@ function renderProjectWorkflowHtml(project) {
   `;
 }
 
+function rememberWorkflowModalOpener(button, projectId) {
+  workflowModalOpener = button || null;
+  workflowModalProjectId = String(projectId || '');
+}
+
+function restoreWorkflowModalFocus() {
+  const opener = workflowModalOpener;
+  const projectId = workflowModalProjectId;
+  workflowModalOpener = null;
+  workflowModalProjectId = '';
+  window.requestAnimationFrame(() => {
+    let target = opener && opener.isConnected ? opener : null;
+    if (!target && projectId) {
+      const actions = ['data-workflow-quick', 'data-workflow-followup', 'data-workflow-response'];
+      target = Array.from(document.querySelectorAll(actions.map(name => '[' + name + ']').join(',')))
+        .find(element => actions.some(name => String(element.getAttribute(name) || '') === projectId)) || null;
+    }
+    if (target && typeof target.focus === 'function') target.focus();
+  });
+}
+
 function wireProjectWorkflowEvents() {
   document.querySelectorAll('[data-workflow-quick]').forEach(button => {
     button.onclick = event => {
       event.preventDefault();
       event.stopPropagation();
+      rememberWorkflowModalOpener(button, button.dataset.workflowQuick);
       openProjectWorkflowModal(button.dataset.workflowQuick, 'quick');
     };
   });
@@ -137,6 +185,7 @@ function wireProjectWorkflowEvents() {
     button.onclick = event => {
       event.preventDefault();
       event.stopPropagation();
+      rememberWorkflowModalOpener(button, button.dataset.workflowFollowup);
       openProjectWorkflowModal(button.dataset.workflowFollowup, 'followup');
     };
   });
@@ -144,13 +193,15 @@ function wireProjectWorkflowEvents() {
     button.onclick = event => {
       event.preventDefault();
       event.stopPropagation();
+      rememberWorkflowModalOpener(button, button.dataset.workflowResponse);
       openProjectWorkflowModal(button.dataset.workflowResponse, 'response');
     };
   });
 }
 
-function closeProjectWorkflowModal() {
+function closeProjectWorkflowModal(restoreFocus = true) {
   document.getElementById('project-workflow-modal')?.remove();
+  if (restoreFocus) restoreWorkflowModalFocus();
 }
 
 function openProjectWorkflowModal(projectId, kind) {
@@ -159,14 +210,15 @@ function openProjectWorkflowModal(projectId, kind) {
   if (!project) return;
   const data = workflowCache.get(id) || {};
   const context = data.waiting_context || {};
+  workflowModalProjectId = id;
   const title = kind === 'quick' ? 'Quick Update' : kind === 'followup' ? 'Record Follow-up' : 'Response Received';
 
   let body = '';
   if (kind === 'quick') {
     const initialStatus = ['ongoing', 'no_update', 'win', 'lose'].includes(project.status) ? project.status : 'ongoing';
     body = `
-      <div class="field"><label>Status</label>
-        <select id="wf-status">
+      <div class="field"><label for="wf-status">Status</label>
+        <select id="wf-status" required aria-describedby="wf-error">
           <option value="ongoing" ${initialStatus === 'ongoing' ? 'selected' : ''}>Ongoing</option>
           <option value="no_update" ${initialStatus === 'no_update' ? 'selected' : ''}>No Update</option>
           <option value="win" ${initialStatus === 'win' ? 'selected' : ''}>Win</option>
@@ -174,16 +226,16 @@ function openProjectWorkflowModal(projectId, kind) {
         </select>
       </div>
       <div id="wf-waiting-fields" style="display:${initialStatus === 'no_update' ? 'block' : 'none'};">
-        <div class="field"><label>Waiting Stage</label>
-          <select id="wf-waiting-stage">
+        <div class="field"><label for="wf-waiting-stage">Waiting Stage</label>
+          <select id="wf-waiting-stage" aria-describedby="wf-error">
             <option value="">Pilih stage</option>
             <option value="before_rfi" ${context.waiting_stage === 'before_rfi' ? 'selected' : ''}>Before RFI</option>
             <option value="after_rfi" ${context.waiting_stage === 'after_rfi' ? 'selected' : ''}>After RFI</option>
             <option value="non_rfi_other" ${context.waiting_stage === 'non_rfi_other' ? 'selected' : ''}>Non-RFI / Other</option>
           </select>
         </div>
-        <div class="field"><label>Waiting For</label>
-          <select id="wf-waiting-for">
+        <div class="field"><label for="wf-waiting-for">Waiting For</label>
+          <select id="wf-waiting-for" aria-describedby="wf-error">
             <option value="">Pilih pihak</option>
             <option value="presales" ${context.waiting_for === 'presales' ? 'selected' : ''}>Presales</option>
             <option value="sales" ${context.waiting_for === 'sales' ? 'selected' : ''}>Sales</option>
@@ -193,39 +245,100 @@ function openProjectWorkflowModal(projectId, kind) {
           </select>
         </div>
         <div class="field" id="wf-other-wrap" style="display:${context.waiting_for === 'other' ? 'block' : 'none'};">
-          <label>Keterangan Other</label>
-          <input id="wf-waiting-other" maxlength="300" value="${escAttr(context.waiting_for_other || '')}">
+          <label for="wf-waiting-other">Keterangan Other</label>
+          <input id="wf-waiting-other" maxlength="300" aria-describedby="wf-error" value="${escAttr(context.waiting_for_other || '')}">
         </div>
       </div>
-      <div class="field"><label>Ringkasan / Catatan (opsional)</label><textarea id="wf-note" rows="3" maxlength="5000"></textarea></div>
+      <div class="field"><label for="wf-note">Ringkasan / Catatan (opsional)</label><textarea id="wf-note" rows="3" maxlength="5000"></textarea></div>
     `;
   } else if (kind === 'followup') {
     body = `
-      <div class="field"><label>Ringkasan Follow-up</label><textarea id="wf-note" rows="4" maxlength="5000" required></textarea></div>
-      <div class="field"><label>Next Follow-up</label><input id="wf-next-date" type="date" required value="${escAttr(context.next_follow_up_at || '')}"></div>
+      <div class="field"><label for="wf-note">Ringkasan Follow-up</label><textarea id="wf-note" rows="4" maxlength="5000" required></textarea></div>
+      <div class="field"><label for="wf-next-date">Next Follow-up</label><input id="wf-next-date" type="date" required value="${escAttr(context.next_follow_up_at || '')}"></div>
       <small style="color:var(--text-muted);">Last Follow-up akan dicatat otomatis saat disimpan.</small>
     `;
   } else {
     body = `
-      <div class="field"><label>Catatan Response (opsional)</label><textarea id="wf-note" rows="3" maxlength="5000"></textarea></div>
+      <div class="field"><label for="wf-note">Catatan Response (opsional)</label><textarea id="wf-note" rows="3" maxlength="5000"></textarea></div>
       <small style="color:var(--text-muted);">Status akan berubah dari No Update menjadi Ongoing. Riwayat penantian tetap disimpan.</small>
     `;
   }
 
   document.body.insertAdjacentHTML('beforeend', `
     <div class="overlay" id="project-workflow-modal" style="z-index:120;">
-      <div class="modal" style="max-width:520px;">
-        <div class="modal-hd"><h3>${title} · ${escAttr(project.name || id)}</h3><button class="mini-btn" type="button" id="wf-close">Tutup</button></div>
-        <div class="modal-body">${body}</div>
+      <div class="modal pw-workflow-modal" role="dialog" aria-modal="true" aria-labelledby="wf-modal-title" tabindex="-1" style="max-width:520px;">
+        <div class="modal-hd"><h3 id="wf-modal-title">${title} · ${escAttr(project.name || id)}</h3><button class="mini-btn" type="button" id="wf-close">Tutup</button></div>
+        <div class="modal-body">${body}<div class="pw-workflow-form-error" id="wf-error" role="alert" tabindex="-1" hidden></div></div>
         <div class="modal-ft"><button class="btn-ghost" type="button" id="wf-cancel">Batal</button><button class="btn-primary" type="button" id="wf-submit">Simpan</button></div>
       </div>
     </div>
   `);
 
   const overlay = document.getElementById('project-workflow-modal');
-  document.getElementById('wf-close').onclick = closeProjectWorkflowModal;
-  document.getElementById('wf-cancel').onclick = closeProjectWorkflowModal;
+  const dialog = overlay.querySelector('.pw-workflow-modal');
+  const clearWorkflowError = () => {
+    const error = document.getElementById('wf-error');
+    if (error) {
+      error.textContent = '';
+      error.hidden = true;
+      error.removeAttribute('tabindex');
+    }
+    dialog.querySelectorAll('[aria-invalid="true"]').forEach(field => field.removeAttribute('aria-invalid'));
+  };
+  const showWorkflowError = (message, fieldId = '') => {
+    const error = document.getElementById('wf-error');
+    if (error) {
+      error.textContent = message;
+      error.hidden = false;
+    }
+    const field = fieldId ? document.getElementById(fieldId) : null;
+    if (field) {
+      field.setAttribute('aria-invalid', 'true');
+      field.focus();
+    } else if (error) {
+      error.setAttribute('tabindex', '-1');
+      error.focus();
+    }
+  };
+
+  document.getElementById('wf-close').onclick = () => closeProjectWorkflowModal();
+  document.getElementById('wf-cancel').onclick = () => closeProjectWorkflowModal();
   overlay.onclick = event => { if (event.target === overlay) closeProjectWorkflowModal(); };
+  overlay.addEventListener('input', event => {
+    if (event.target && event.target.matches('input, select, textarea')) clearWorkflowError();
+  });
+  overlay.addEventListener('change', event => {
+    if (event.target && event.target.matches('input, select, textarea')) clearWorkflowError();
+  });
+  dialog.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeProjectWorkflowModal();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = Array.from(dialog.querySelectorAll(
+      "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+    )).filter(element => !element.hidden && element.getClientRects().length > 0);
+    if (!focusable.length) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+  const initialFocus = kind === 'quick' ? document.getElementById('wf-status') : document.getElementById('wf-note');
+  window.requestAnimationFrame(() => {
+    if (dialog.isConnected && initialFocus) initialFocus.focus();
+  });
 
   if (kind === 'quick') {
     const status = document.getElementById('wf-status');
@@ -259,9 +372,21 @@ function openProjectWorkflowModal(projectId, kind) {
         payload.waiting_for = document.getElementById('wf-waiting-for').value;
         payload.waiting_for_other = document.getElementById('wf-waiting-other').value;
       }
+      const validationError = quickUpdateValidationError(
+        status, payload.waiting_stage, payload.waiting_for, payload.waiting_for_other
+      );
+      if (validationError) {
+        showWorkflowError(validationError.message, validationError.fieldId);
+        return;
+      }
       endpoint = 'quick-update';
     } else if (kind === 'followup') {
       payload.next_follow_up_at = document.getElementById('wf-next-date').value;
+      const validationError = followUpValidationError(note, payload.next_follow_up_at);
+      if (validationError) {
+        showWorkflowError(validationError.message, validationError.fieldId);
+        return;
+      }
       endpoint = 'follow-ups';
     } else {
       endpoint = 'response-received';
@@ -280,11 +405,17 @@ function openProjectWorkflowModal(projectId, kind) {
       if (!response.ok || result.success !== true) {
         throw new Error(result.message || `Gagal menyimpan (HTTP ${response.status}).`);
       }
-      closeProjectWorkflowModal();
+      const expectedStatus = kind === 'response' ? 'ongoing' : payload.status || project.status;
+      closeProjectWorkflowModal(false);
       workflowCache.delete(id);
-      await loadAll();
+      const refreshed = await loadAll();
+      const refreshedProject = projects.find(item => String(item.id) === id);
+      if (!refreshed || !refreshedProject || refreshedProject.status !== expectedStatus) {
+        alert('Permintaan berhasil diterima, tetapi dashboard belum dapat memastikan status terbaru. Muat ulang dashboard dan periksa status Project sebelum melanjutkan.');
+      }
+      restoreWorkflowModalFocus();
     } catch (error) {
-      alert(error.message || 'Gagal menyimpan aktivitas project.');
+      showWorkflowError(error.message || 'Gagal menyimpan aktivitas project.');
       submit.disabled = false;
       submit.textContent = 'Simpan';
     }

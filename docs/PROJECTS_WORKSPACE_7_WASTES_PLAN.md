@@ -4,10 +4,10 @@
 
 This work redesigns the Presourcing **Projects** workspace only.
 
-### Frozen areas — do not modify
-- Overview page: UI, reports, KPI definitions, calculations, charts, and rendering.
-- Team & Load page: UI, workload calculations, filters, and reports.
-- Leasing module and its database.
+### Frozen areas — no redesign or calculation changes
+- Overview page: preserve its six KPI structure, reports, KPI definitions, calculations, charts, and overall layout. The narrowly approved No Update visibility enhancement may add a count to the existing Total Project card and a compact No Update label in existing status cells only.
+- Team & Load page: preserve the UI, workload calculations, filters, and reports. The narrowly approved copy correction may clarify that Active Projects means Ongoing + No Update; no metric or calculation changes.
+- Leasing module and its database remain completely untouched.
 - Existing Project → SoW → BoQ → Item structure, SPH calculations, PIC/Lead logic, Excel revision workflow, document audit trail, and project records.
 
 ### Preserve
@@ -52,12 +52,11 @@ This work redesigns the Presourcing **Projects** workspace only.
 - P1 — Implemented on feature branch: Projects register search, All Projects / Action Required / Follow-up Due / Active / Closed queue filters, status summaries, compact hierarchy, and row-level Quick Update.
 - P2 — Implemented on feature branch: project identity and ownership summary, prominent workflow panel, and progressive disclosure for documents and SoW / BoQ; existing Excel, edit, delete, and upload actions retained.
 - P3 — Implemented on feature branch: added an authenticated read-only `/api/presourcing/workflow-queue` endpoint. It returns only active No Update waiting metadata, uses Jakarta-local due-date comparison, calculates 8-day / 14-day stagnation flags, and caps the returned detail list at 2,000 while retaining aggregate counts. Projects UI shows Action Required, Follow-up Due, next follow-up, waiting party, and stagnation markers. No status is inferred from stale client cache.
-- P4 — In progress: CI validates the new JavaScript asset and now includes integration coverage for the bounded queue endpoint, access control, due-date detection, stagnation levels, and excluding resolved contexts. Browser regression remains required before merge or VPS deployment.
+- P4 — Backend and automated validation implemented: CI validates the JavaScript assets and integration coverage exercises the bounded queue endpoint, access control, due-date detection, stagnation levels, and exclusion of resolved contexts. Browser regression remains required before merge or VPS deployment.
 
 ## Acceptance gates
 
-- No edits to Overview rendering/calculation functions.
-- No edits to Team & Load rendering/calculation functions.
+- No changes to Overview or Team & Load calculations, chart configuration, reports, or overall layout. Approved exceptions are limited to the existing Overview No Update count/status labels and the Team & Load Active Projects helper-copy correction described above.
 - No Leasing files, routes, database, or service changes.
 - No schema changes unless separately justified and reviewed.
 - Existing projects, SoW, BoQ, Item, SPH, PIC, documents, and workflow history remain intact.
@@ -147,3 +146,12 @@ This implementation replaces the expectation that every item edit must pass thro
 - Behavioral tests cover legacy SPH preservation, unit-price recalculation, explicit price clearing, zero-price handling, direct item edit actions, PIC context preservation, draft retention, delete confirmations, and Project edit delegation.
 - Existing queue ordering / aging tests and PostgreSQL workflow integration tests remain required.
 - No database schema, project hierarchy, Leasing, Overview, Team & Load, SPH aggregation, or Excel revision model changes are made.
+
+
+## Current consolidated PR #28 verification — 2026-12-03
+
+- Project modal disclosure insertion, required-field validation, scope normalization, keyboard/focus handling, search debounce, Overview No Update indicators, Team helper-copy correction, and Quick Update inline validation are implemented on the PR branch.
+- Latest verified CI run #65 passes: 42 Node regression tests and 21 Python/PostgreSQL integration tests.
+- PostgreSQL integration tests execute workflow routes as the restricted `presourcing_master` role and assert least-privilege access to workflow tables and identity sequences.
+- A backup-first production permission-migration runbook is included at `docs/PR28_WORKFLOW_PERMISSION_MIGRATION_RUNBOOK.md`.
+- The permission migration has not been applied to the VPS. Browser runtime/responsive acceptance remains pending. PR #28 remains Draft; no merge or deployment has been performed.
