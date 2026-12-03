@@ -77,6 +77,11 @@ test('all SoW, BoQ and Item disclosures use the safe wrapper sequence', () => {
   assert.match(source, /wrapDisclosureNode\(itemContainer, sow, sowDetails\)/);
 });
 
+test('workflow queue refresh does not rerender over an open modal', () => {
+  const guardedRenders = source.match(/activeTab === 'projects' && !modal\) render\(\);/g) || [];
+  assert.equal(guardedRenders.length, 2, 'success and error refresh paths must preserve an open modal');
+});
+
 test('default ordering is newest project first and missing creation dates stay last', () => {
   api.setSort('newest');
   const projects = [
