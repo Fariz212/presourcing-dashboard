@@ -282,7 +282,10 @@ function openProjectWorkflowModal(projectId, kind) {
       }
       closeProjectWorkflowModal();
       workflowCache.delete(id);
-      await loadAll();
+      const refreshed = await loadAll();
+      if (!refreshed) {
+        alert('Update berhasil disimpan, tetapi dashboard belum berhasil memuat status terbaru. Muat ulang dashboard sebelum melanjutkan perubahan.');
+      }
     } catch (error) {
       alert(error.message || 'Gagal menyimpan aktivitas project.');
       submit.disabled = false;
