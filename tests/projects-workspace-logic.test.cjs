@@ -22,10 +22,60 @@ const helperSource = source.slice(start, end) + '\nglobalThis.__queueTest = {' +
 vm.runInContext(helperSource, context, { filename: 'projects-workspace-queue-helpers.js' });
 const api = context.__queueTest;
 
+const wrapStart = source.indexOf('  function wrapDisclosureNode(');
+const wrapEnd = source.indexOf('\n  function formDisclosure(', wrapStart);
+assert.notEqual(wrapStart, -1, 'safe disclosure wrapper helper must exist');
+assert.notEqual(wrapEnd, -1, 'safe disclosure wrapper helper boundary must exist');
+const wrapContext = vm.createContext({});
+vm.runInContext(source.slice(wrapStart, wrapEnd) + '\nglobalThis.__wrapDisclosureNode = wrapDisclosureNode;', wrapContext);
+
+class FakeNode {
+  constructor(name) { this.name = name; this.children = []; this.parentNode = null; }
+  insertBefore(node, reference) {
+    const index = this.children.indexOf(reference);
+    if (index < 0 || reference.parentNode !== this) throw new Error('NotFoundError');
+    if (node.parentNode) {
+      const oldIndex = node.parentNode.children.indexOf(node);
+      if (oldIndex >= 0) node.parentNode.children.splice(oldIndex, 1);
+    }
+    const insertAt = this.children.indexOf(reference);
+    this.children.splice(insertAt, 0, node);
+    node.parentNode = this;
+  }
+  append(node) {
+    if (node.parentNode) {
+      const oldIndex = node.parentNode.children.indexOf(node);
+      if (oldIndex >= 0) node.parentNode.children.splice(oldIndex, 1);
+    }
+    this.children.push(node);
+    node.parentNode = this;
+  }
+}
+
 function dayString(offset) {
   const today = api.jakartaDayIndex(new Date());
   return new Date((today + offset) * 86400000).toISOString().slice(0, 10);
 }
+
+test('disclosure wrapper is inserted before its existing node is moved', () => {
+  const parent = new FakeNode('parent');
+  const content = new FakeNode('content');
+  const wrapper = new FakeNode('details');
+  parent.append(content);
+
+  const result = wrapContext.__wrapDisclosureNode(parent, content, wrapper);
+
+  assert.equal(result, wrapper);
+  assert.deepEqual(parent.children, [wrapper]);
+  assert.deepEqual(wrapper.children, [content]);
+  assert.equal(content.parentNode, wrapper);
+});
+
+test('all SoW, BoQ and Item disclosures use the safe wrapper sequence', () => {
+  assert.match(source, /wrapDisclosureNode\(boq, item, itemDetails\)/);
+  assert.match(source, /wrapDisclosureNode\(sow, boq, boqDetails\)/);
+  assert.match(source, /wrapDisclosureNode\(itemContainer, sow, sowDetails\)/);
+});
 
 test('default ordering is newest project first and missing creation dates stay last', () => {
   api.setSort('newest');
@@ -97,6 +147,16 @@ test('EWS uses Jakarta calendar day and distinguishes missing target from overdu
 
 
 const scriptSource = fs.readFileSync(path.join(__dirname, '..', 'static', 'script.js'), 'utf8');
+
+test('Overview surfaces No Update count and label without changing health categories', () => {
+  assert.match(scriptSource, /const ongoingProjects = projects\.filter\(p => p\.status === 'ongoing'\)\.length/);
+  assert.match(scriptSource, /const noUpdateProjects = projects\.filter\(p => p\.status === 'no_update'\)\.length/);
+  assert.match(scriptSource, /exec-no-update-badge/);
+  assert.match(scriptSource, /<div class="exec-kpi-meta">\$\{ongoingProjects\} Ongoing · \$\{noUpdateProjects\} No Update<\/div>/);
+  assert.match(scriptSource, /const statusLabels = \['On Track', 'At Risk', 'Overdue', 'Completed', 'Planned'\]/);
+  assert.match(scriptSource, /const totalProj = projects\.length/);
+});
+
 const priceStart = source.indexOf('  function resolveItemPriceState(');
 const priceEnd = source.indexOf('  function cloneWorkspaceValue(', priceStart);
 assert.notEqual(priceStart, -1, 'item price compatibility helper must exist');
