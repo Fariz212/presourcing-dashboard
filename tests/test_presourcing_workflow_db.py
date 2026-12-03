@@ -27,9 +27,25 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
         )
         migration_sql = migration_path.read_text(encoding="utf-8")
 
+        permissions_migration_path = (
+            Path(__file__).resolve().parents[1]
+            / "migrations"
+            / "presourcing_db"
+            / "project_workflow_runtime_permissions_migration.sql"
+        )
+        permissions_migration_sql = permissions_migration_path.read_text(encoding="utf-8")
+
         with cls.connection.cursor() as cursor:
             cursor.execute(
                 """
+                DO $
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'presourcing_master') THEN
+                        EXECUTE 'CREATE ROLE presourcing_master NOLOGIN';
+                    END IF;
+                END
+                $;
+
                 DROP TABLE IF EXISTS public.project_status_history CASCADE;
                 DROP TABLE IF EXISTS public.project_activities CASCADE;
                 DROP TABLE IF EXISTS public.project_waiting_context CASCADE;
@@ -40,9 +56,11 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
                     status TEXT,
                     closed_at TEXT
                 );
+                GRANT SELECT, UPDATE ON public.projects TO presourcing_master;
                 """
             )
             cursor.execute(migration_sql)
+            cursor.execute(permissions_migration_sql)
 
         cls.app = Flask(__name__)
         cls.app.secret_key = "test-only-secret"
@@ -51,6 +69,10 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
         def get_db_connection():
             conn = psycopg2.connect(TEST_DATABASE_URL)
             try:
+                # Exercise the routes using the same restricted role as the app,
+                # not the PostgreSQL superuser that applies the migrations.
+                with conn.cursor() as cursor:
+                    cursor.execute("SET ROLE presourcing_master")
                 yield conn
             finally:
                 conn.close()
@@ -127,6 +149,25 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
             ["project_activities", "project_status_history", "project_waiting_context"],
         )
         self.assertIsNotNone(active_index)
+
+        with self.connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    has_table_privilege('presourcing_master', 'public.project_waiting_context', 'SELECT'),
+                    has_table_privilege('presourcing_master', 'public.project_waiting_context', 'INSERT'),
+                    has_table_privilege('presourcing_master', 'public.project_waiting_context', 'UPDATE'),
+                    has_table_privilege('presourcing_master', 'public.project_status_history', 'INSERT'),
+                    has_table_privilege('presourcing_master', 'public.project_activities', 'INSERT'),
+                    has_sequence_privilege(
+                        'presourcing_master',
+                        pg_get_serial_sequence('public.project_waiting_context', 'id'),
+                        'USAGE'
+                    )
+                """
+            )
+            privileges = cursor.fetchone()
+        self.assertEqual(privileges, (True, True, True, True, True, True))
 
     def test_quick_update_creates_no_update_context_and_history(self):
         self._login()
