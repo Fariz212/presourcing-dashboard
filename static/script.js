@@ -1248,7 +1248,7 @@ function renderTeam() {
     <div class="tm-page">
       <div class="tm-intro"><div><span class="tm-eyebrow">PEOPLE &amp; DELIVERY</span><h2>Team workload overview</h2><p>Pantau tanggung jawab project berdasarkan Project Lead dan keterlibatan PIC pada item BoQ. Satu project hanya dihitung sekali pada total workload setiap anggota.</p></div><button class="tm-manage-btn" id="btn-manage-team" type="button"><span>＋</span> Kelola anggota tim</button></div>
       <div class="tm-summary">
-        <div class="tm-summary-card" style="--tm-accent:#397BB1;--tm-soft:#EDF5FB"><div class="tm-summary-top"><span class="tm-summary-label">Active projects</span><span class="tm-summary-icon">P</span></div><div class="tm-summary-value">${workload.activeProjects}</div><div class="tm-summary-note">Project dengan status ongoing</div></div>
+        <div class="tm-summary-card" style="--tm-accent:#397BB1;--tm-soft:#EDF5FB"><div class="tm-summary-top"><span class="tm-summary-label">Active projects</span><span class="tm-summary-icon">P</span></div><div class="tm-summary-value">${workload.activeProjects}</div><div class="tm-summary-note">Project berstatus Ongoing dan No Update</div></div>
         <div class="tm-summary-card" style="--tm-accent:#5376B8;--tm-soft:#EFF2FA"><div class="tm-summary-top"><span class="tm-summary-label">Team members</span><span class="tm-summary-icon">T</span></div><div class="tm-summary-value">${workload.totalMembers}</div><div class="tm-summary-note">Termasuk assignment belum terdaftar</div></div>
         <div class="tm-summary-card" style="--tm-accent:#347DB7;--tm-soft:#EDF5FB"><div class="tm-summary-top"><span class="tm-summary-label">Lead assignments</span><span class="tm-summary-icon">L</span></div><div class="tm-summary-value">${workload.leadAssignments}</div><div class="tm-summary-note">Active project yang dipimpin</div></div>
         <div class="tm-summary-card" style="--tm-accent:#168C82;--tm-soft:#EAF7F5"><div class="tm-summary-top"><span class="tm-summary-label">Project involvement</span><span class="tm-summary-icon">PIC</span></div><div class="tm-summary-value">${workload.involvementAssignments}</div><div class="tm-summary-note">Active project dengan item PIC</div></div>
@@ -1320,12 +1320,13 @@ function projectModalHtml(p, isNew) {
           <div class="form-section">
             <div class="form-section-head"><div class="form-section-title">Informasi Utama</div></div>
             <div class="field project-name-field">
-              <label class="required-mark">Nama Project</label>
-              <input id="m-name" value="${escAttr(p.name)}" placeholder="Contoh: Project Backbone Expansion">
+              <label class="required-mark" for="m-name">Nama Project</label>
+              <input id="m-name" value="${escAttr(p.name)}" placeholder="Contoh: Project Backbone Expansion" required aria-required="true" aria-describedby="m-name-error">
+              <small class="pw-field-error" id="m-name-error" hidden></small>
             </div>
             <div class="grid3">
-              <div class="field"><label class="required-mark">Pemohon</label><input id="m-req-name" value="${escAttr(p.requestorName)}" placeholder="Nama pemohon"></div>
-              <div class="field"><label class="required-mark">Departemen</label><input id="m-req-dept" value="${escAttr(p.requestorDept)}" placeholder="Divisi/Dept"></div>
+              <div class="field"><label class="required-mark" for="m-req-name">Pemohon</label><input id="m-req-name" value="${escAttr(p.requestorName)}" placeholder="Nama pemohon" required aria-required="true" aria-describedby="m-req-name-error"><small class="pw-field-error" id="m-req-name-error" hidden></small></div>
+              <div class="field"><label class="required-mark" for="m-req-dept">Departemen</label><input id="m-req-dept" value="${escAttr(p.requestorDept)}" placeholder="Divisi/Dept" required aria-required="true" aria-describedby="m-req-dept-error"><small class="pw-field-error" id="m-req-dept-error" hidden></small></div>
               <div class="field"><label>Lead Presource</label><select id="m-lead">${team.map(t => `<option value="${escAttr(t)}" ${p.leadId === t ? 'selected' : ''}>${escAttr(t)}</option>`).join('')}</select></div>
             </div>
           </div>
@@ -1391,6 +1392,7 @@ function projectModalHtml(p, isNew) {
             <div id="m-sph-item-container" style="display: ${p.sphMode === 'item' ? 'block' : 'none'};">
               ${sowsHtml}
             </div>
+            <div id="pw-scope-validation-message" class="pw-scope-validation-message" role="alert" hidden></div>
           </div>
         </div>
         <div class="modal-ft">
