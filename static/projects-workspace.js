@@ -1718,7 +1718,13 @@
         if (searchRenderTimer) window.clearTimeout(searchRenderTimer);
         searchRenderTimer = window.setTimeout(() => {
           const current = document.getElementById('project-search');
-          const selection = current ? current.selectionStart : cursor;
+          // A pending search render must not rebuild another tab or an open modal,
+          // otherwise it can discard a draft created during the debounce window.
+          if (!current || (typeof activeTab !== 'undefined' && activeTab !== 'projects') || modal) {
+            searchRenderTimer = null;
+            return;
+          }
+          const selection = current.selectionStart;
           render();
           const refreshed = document.getElementById('project-search');
           if (refreshed) {
