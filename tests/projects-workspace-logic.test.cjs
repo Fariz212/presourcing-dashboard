@@ -250,3 +250,103 @@ test('item deletion requires explicit confirmation', () => {
   assert.match(source, /deleteProjectItemFromEditor/);
   assert.match(source, /window\.confirm\("Hapus item '/);
 });
+
+
+const helperStart = source.indexOf('  function projectRequiredFieldError(');
+const helperEnd = source.indexOf('  function findProjectItem(', helperStart);
+assert.notEqual(helperStart, -1, 'Project form and scope validation helpers must exist');
+assert.notEqual(helperEnd, -1, 'Project form helper boundary must exist');
+const projectFormContext = vm.createContext({});
+const projectFormSource = source.slice(helperStart, helperEnd) +
+  '\\nglobalThis.__projectFormTest = { projectRequiredFieldError, scopeItemHasContent, scopeItemChanged, normalizeProjectScopeTree };\\n';
+vm.runInContext(projectFormSource, projectFormContext, { filename: 'projects-workspace-form-helpers.js' });
+const projectFormApi = projectFormContext.__projectFormTest;
+
+test('new Project requires Name, Requestor and Department', () => {
+  assert.equal(projectFormApi.projectRequiredFieldError({}, true, {}).id, 'm-name');
+  assert.equal(projectFormApi.projectRequiredFieldError({ name: 'Project A' }, true, {}).id, 'm-req-name');
+  assert.equal(projectFormApi.projectRequiredFieldError({ name: 'Project A', requestorName: 'User' }, true, {}).id, 'm-req-dept');
+  assert.equal(projectFormApi.projectRequiredFieldError({
+    name: 'Project A', requestorName: 'User', requestorDept: 'Procurement'
+  }, true, {}), null);
+});
+
+test('editing legacy Projects does not require unchanged missing fields', () => {
+  const initial = { name: 'Legacy Project', requestorName: '', requestorDept: '' };
+  assert.equal(projectFormApi.projectRequiredFieldError(initial, false, initial), null);
+  assert.equal(projectFormApi.projectRequiredFieldError({
+    name: '', requestorName: '', requestorDept: ''
+  }, false, initial).id, 'm-name');
+});
+
+test('scope normalization removes untouched default SoW/BoQ/Item placeholders', () => {
+  const result = projectFormApi.normalizeProjectScopeTree([{
+    id: 's1', name: '', boqs: [{
+      id: 'b1', name: '', items: [{ id: 'i1', product: '', qty: 1, picIds: [] }]
+    }]
+  }], []);
+  assert.equal(result.error, null);
+  assert.deepEqual(Array.from(result.sows), []);
+});
+
+test('scope normalization retains a complete new SoW, BoQ and Item', () => {
+  const result = projectFormApi.normalizeProjectScopeTree([{
+    id: 's1', name: 'Network Expansion', boqs: [{
+      id: 'b1', name: 'Network Equipment', items: [{
+        id: 'i1', product: 'Core Switch', qty: 2, uom: 'Unit', picIds: []
+      }]
+    }]
+  }], []);
+  assert.equal(result.error, null);
+  assert.equal(result.sows[0].boqs[0].items[0].product, 'Core Switch');
+});
+
+test('partially completed scope rows require their missing hierarchy names', () => {
+  const itemWithoutProduct = projectFormApi.normalizeProjectScopeTree([{
+    id: 's1', name: 'Scope A', boqs: [{
+      id: 'b1', name: 'BoQ A', items: [{ id: 'i1', product: '', notes: 'Needs a product name', qty: 1 }]
+    }]
+  }], []);
+  assert.match(itemWithoutProduct.error.message, /Nama produk/);
+  assert.match(itemWithoutProduct.error.selector, /it-product/);
+
+  const boqWithoutItem = projectFormApi.normalizeProjectScopeTree([{
+    id: 's1', name: 'Scope A', boqs: [{
+      id: 'b1', name: 'BoQ A', items: [{ id: 'i1', product: '', qty: 1 }]
+    }]
+  }], []);
+  assert.match(boqWithoutItem.error.message, /minimal satu item/);
+});
+
+test('unchanged incomplete legacy scope records remain editable', () => {
+  const legacy = [{
+    id: 's1', name: '', boqs: [{
+      id: 'b1', name: '', items: [{ id: 'i1', product: '', notes: 'Legacy note', qty: 1 }]
+    }]
+  }];
+  const result = projectFormApi.normalizeProjectScopeTree(legacy, legacy);
+  assert.equal(result.error, null);
+  assert.equal(result.sows.length, 1);
+  assert.equal(result.sows[0].boqs[0].items[0].notes, 'Legacy note');
+});
+
+test('main Project modal has dialog semantics, keyboard containment and labelled fields', () => {
+  assert.match(source, /setAttribute\('role', 'dialog'\)/);
+  assert.match(source, /setAttribute\('aria-modal', 'true'\)/);
+  assert.match(source, /event\.key === 'Escape'/);
+  assert.match(source, /event\.key !== 'Tab'/);
+  assert.match(source, /restoreProjectModalFocus\(\)/);
+  assert.match(scriptSource, /<label class="required-mark" for="m-name">/);
+  assert.match(scriptSource, /<label class="required-mark" for="m-req-name">/);
+  assert.match(scriptSource, /<label class="required-mark" for="m-req-dept">/);
+});
+
+test('Project search rerender is debounced and preserves input cursor', () => {
+  assert.match(source, /window\.setTimeout\(\(\) => \{/);
+  assert.match(source, /\}, 180\)/);
+  assert.match(source, /setSelectionRange\(selection, selection\)/);
+});
+
+test('Team workload helper text includes both Ongoing and No Update', () => {
+  assert.match(scriptSource, /Project berstatus Ongoing dan No Update/);
+});
