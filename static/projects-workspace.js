@@ -17,6 +17,7 @@
   let projectFormSaving = false;
   let itemEditorState = null;
   let projectModalOpener = null;
+  let projectModalOpenerProjectId = '';
   let projectModalInitialRequired = null;
   let projectModalInitialSows = [];
   let searchRenderTimer = null;
@@ -66,14 +67,30 @@
     const opener = event.target && event.target.closest
       ? event.target.closest('#btn-new-project, [data-edit-project], [data-project-edit-open]')
       : null;
-    if (opener) projectModalOpener = opener;
+    if (opener) {
+      projectModalOpener = opener;
+      projectModalOpenerProjectId = String(
+        opener.getAttribute('data-edit-project') ||
+        opener.getAttribute('data-project-edit-open') ||
+        ''
+      );
+    }
   }, true);
 
   function restoreProjectModalFocus() {
     const opener = projectModalOpener;
+    const projectId = projectModalOpenerProjectId;
     projectModalOpener = null;
+    projectModalOpenerProjectId = '';
     window.requestAnimationFrame(() => {
-      const target = opener && opener.isConnected ? opener : document.getElementById('btn-new-project');
+      let target = opener && opener.isConnected ? opener : null;
+      if (!target && projectId) {
+        target = Array.from(document.querySelectorAll('[data-edit-project], [data-project-edit-open]'))
+          .find(element =>
+            String(element.getAttribute('data-edit-project') || element.getAttribute('data-project-edit-open') || '') === projectId
+          ) || null;
+      }
+      if (!target) target = document.getElementById('btn-new-project');
       if (target && typeof target.focus === 'function') target.focus();
     });
   }
