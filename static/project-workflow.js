@@ -4,6 +4,30 @@ const workflowRequests = new Map();
 let workflowModalOpener = null;
 let workflowModalProjectId = '';
 
+function quickUpdateValidationError(status, waitingStage, waitingFor, waitingForOther) {
+  if (status !== 'no_update') return null;
+  if (!String(waitingStage || '').trim()) {
+    return { fieldId: 'wf-waiting-stage', message: 'Waiting Stage wajib dipilih sebelum status No Update disimpan.' };
+  }
+  if (!String(waitingFor || '').trim()) {
+    return { fieldId: 'wf-waiting-for', message: 'Waiting For wajib dipilih sebelum status No Update disimpan.' };
+  }
+  if (waitingFor === 'other' && !String(waitingForOther || '').trim()) {
+    return { fieldId: 'wf-waiting-other', message: 'Jelaskan pihak yang dimaksud pada pilihan Other.' };
+  }
+  return null;
+}
+
+function followUpValidationError(note, nextFollowUpAt) {
+  if (!String(note || '').trim()) {
+    return { fieldId: 'wf-note', message: 'Ringkasan Follow-up wajib diisi.' };
+  }
+  if (!String(nextFollowUpAt || '').trim()) {
+    return { fieldId: 'wf-next-date', message: 'Next Follow-up wajib ditentukan.' };
+  }
+  return null;
+}
+
 function workflowLabel(value, labels) {
   return labels[value] || String(value || '—').replaceAll('_', ' ');
 }
@@ -347,22 +371,22 @@ function openProjectWorkflowModal(projectId, kind) {
         payload.waiting_stage = document.getElementById('wf-waiting-stage').value;
         payload.waiting_for = document.getElementById('wf-waiting-for').value;
         payload.waiting_for_other = document.getElementById('wf-waiting-other').value;
-        if (!payload.waiting_stage) {
-          showWorkflowError('Waiting Stage wajib dipilih sebelum status No Update disimpan.', 'wf-waiting-stage');
-          return;
-        }
-        if (!payload.waiting_for) {
-          showWorkflowError('Waiting For wajib dipilih sebelum status No Update disimpan.', 'wf-waiting-for');
-          return;
-        }
-        if (payload.waiting_for === 'other' && !String(payload.waiting_for_other || '').trim()) {
-          showWorkflowError('Jelaskan pihak yang dimaksud pada pilihan Other.', 'wf-waiting-other');
-          return;
-        }
+      }
+      const validationError = quickUpdateValidationError(
+        status, payload.waiting_stage, payload.waiting_for, payload.waiting_for_other
+      );
+      if (validationError) {
+        showWorkflowError(validationError.message, validationError.fieldId);
+        return;
       }
       endpoint = 'quick-update';
     } else if (kind === 'followup') {
       payload.next_follow_up_at = document.getElementById('wf-next-date').value;
+      const validationError = followUpValidationError(note, payload.next_follow_up_at);
+      if (validationError) {
+        showWorkflowError(validationError.message, validationError.fieldId);
+        return;
+      }
       endpoint = 'follow-ups';
     } else {
       endpoint = 'response-received';
