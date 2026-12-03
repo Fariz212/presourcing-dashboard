@@ -140,11 +140,7 @@
 
         for (let ii = 0; ii < currentItems.length; ii++) {
           const item = currentItems[ii] || {};
-          if (!scopeItemHasContent(item)) {
-            const oldItem = item.id == null ? null : originalItemById.get(String(item.id));
-            if (oldItem) itemsChanged = true;
-            continue;
-          }
+          if (!scopeItemHasContent(item)) continue;
           const originalItem = item.id == null ? null : originalItemById.get(String(item.id));
           const changed = scopeItemChanged(item, originalItem);
           if (changed && !String(item.product || '').trim()) {
