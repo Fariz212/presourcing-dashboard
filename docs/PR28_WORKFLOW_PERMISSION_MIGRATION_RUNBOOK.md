@@ -55,7 +55,9 @@ BACKUP_FILE="$HOME/presourcing_db_before_pr28_workflow_permissions_$(date +%Y%m%
 sudo -u postgres pg_dump -Fc -d presourcing_db > "$BACKUP_FILE"
 chmod 600 "$BACKUP_FILE"
 test -s "$BACKUP_FILE"
-pg_restore --list "$BACKUP_FILE" | head -20
+pg_restore --list "$BACKUP_FILE" > "$BACKUP_FILE.list"
+test -s "$BACKUP_FILE.list"
+head -20 "$BACKUP_FILE.list"
 ```
 
 Do not continue unless the dump exists, is non-empty, and `pg_restore --list` can read it. If PostgreSQL is containerized or remotely hosted, use the established administrator connection path for both backup and SQL commands; do not guess a container name or put a database password directly in a command.
@@ -81,8 +83,11 @@ BEGIN
         RAISE EXCEPTION 'Wrong database. Expected presourcing_db; no migration must run here.';
     END IF;
 
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'presourcing_master') THEN
-        RAISE EXCEPTION 'Required application role presourcing_master does not exist.';
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles
+        WHERE rolname = 'presourcing_master' AND rolcanlogin
+    ) THEN
+        RAISE EXCEPTION 'Required login role presourcing_master does not exist or cannot log in.';
     END IF;
 
     IF to_regclass('public.project_status_history') IS NULL
@@ -98,6 +103,7 @@ FROM pg_roles
 WHERE rolname = 'presourcing_master';
 
 SELECT
+    has_database_privilege('presourcing_master', 'presourcing_db', 'CONNECT') AS database_connect,
     has_schema_privilege('presourcing_master', 'public', 'USAGE') AS public_schema_usage,
     has_table_privilege('presourcing_master', 'public.project_status_history', 'SELECT') AS history_select,
     has_table_privilege('presourcing_master', 'public.project_status_history', 'INSERT') AS history_insert,
@@ -160,7 +166,7 @@ SELECT
     ) AS waiting_sequence_usage;
 ```
 
-Expected: database is `presourcing_db` and every privilege result is `true`. If any result is false or a sequence resolves to NULL, stop and report the output. Do not grant broad privileges such as `ALL ON ALL TABLES IN SCHEMA public`.
+Expected: database is `presourcing_db`, database CONNECT and schema USAGE are `true`, and every required table privilege is `true`. If any result is false or a sequence resolves to NULL, stop and report the output. Do not grant broad privileges such as `ALL ON ALL TABLES IN SCHEMA public`.
 
 ## 7. Runtime verification
 
