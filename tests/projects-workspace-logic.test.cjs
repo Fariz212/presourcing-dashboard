@@ -354,6 +354,8 @@ test('main Project modal has dialog semantics, keyboard containment and labelled
   assert.match(source, /event\.key === 'Escape'/);
   assert.match(source, /event\.key !== 'Tab'/);
   assert.match(source, /restoreProjectModalFocus\(\)/);
+  assert.match(source, /projectModalOpenerProjectId/);
+  assert.match(source, /data-edit-project.*data-project-edit-open|data-project-edit-open.*data-edit-project/);
   assert.match(scriptSource, /<label class="required-mark" for="m-name">/);
   assert.match(scriptSource, /<label class="required-mark" for="m-req-name">/);
   assert.match(scriptSource, /<label class="required-mark" for="m-req-dept">/);
