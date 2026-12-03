@@ -457,3 +457,59 @@ test('Quick Update and Edit Project use the same canonical project status and re
   assert.match(scriptSource, /d\.status = val\('m-status'\)/);
   assert.match(scriptSource, /No Update \(gunakan Quick Update\)/);
 });
+
+
+const workflowValidationStart = workflowSource.indexOf('function quickUpdateValidationError(');
+const workflowValidationEnd = workflowSource.indexOf('\nfunction workflowLabel(', workflowValidationStart);
+assert.notEqual(workflowValidationStart, -1, 'Quick Update validation helper must exist');
+assert.notEqual(workflowValidationEnd, -1, 'Quick Update validation helper boundary must exist');
+const workflowValidationContext = vm.createContext({});
+vm.runInContext(
+  workflowSource.slice(workflowValidationStart, workflowValidationEnd) +
+  '\nglobalThis.__workflowValidation = { quickUpdateValidationError, followUpValidationError };',
+  workflowValidationContext,
+  { filename: 'project-workflow-validation.js' }
+);
+const workflowValidation = workflowValidationContext.__workflowValidation;
+
+test('Quick Update only requires waiting context for No Update', () => {
+  assert.equal(workflowValidation.quickUpdateValidationError('ongoing', '', '', ''), null);
+  assert.equal(workflowValidation.quickUpdateValidationError('win', '', '', ''), null);
+  assert.equal(
+    workflowValidation.quickUpdateValidationError('no_update', '', '', '').fieldId,
+    'wf-waiting-stage'
+  );
+  assert.equal(
+    workflowValidation.quickUpdateValidationError('no_update', 'after_rfi', '', '').fieldId,
+    'wf-waiting-for'
+  );
+  assert.equal(
+    workflowValidation.quickUpdateValidationError('no_update', 'after_rfi', 'other', '').fieldId,
+    'wf-waiting-other'
+  );
+  assert.equal(
+    workflowValidation.quickUpdateValidationError('no_update', 'after_rfi', 'customer', '').message,
+    undefined
+  );
+  assert.equal(
+    workflowValidation.quickUpdateValidationError('no_update', 'after_rfi', 'customer', ''),
+    null
+  );
+});
+
+test('Follow-up validates summary and date before sending a request', () => {
+  assert.equal(workflowValidation.followUpValidationError('', '2026-12-05').fieldId, 'wf-note');
+  assert.equal(workflowValidation.followUpValidationError('Already emailed sales', '').fieldId, 'wf-next-date');
+  assert.equal(workflowValidation.followUpValidationError('Already emailed sales', '2026-12-05'), null);
+});
+
+test('Quick Update modal is accessible and shows API validation errors inline', () => {
+  assert.match(workflowSource, /role="dialog" aria-modal="true" aria-labelledby="wf-modal-title"/);
+  assert.match(workflowSource, /event\.key === 'Escape'/);
+  assert.match(workflowSource, /event\.key !== 'Tab'/);
+  assert.match(workflowSource, /restoreWorkflowModalFocus\(\)/);
+  assert.match(workflowSource, /class="pw-workflow-form-error" id="wf-error" role="alert"/);
+  assert.match(workflowSource, /showWorkflowError\(error\.message/);
+  assert.match(workflowSource, /rememberWorkflowModalOpener\(button, button\.dataset\.workflowQuick\)/);
+  assert.match(workflowSource, /label for="wf-waiting-stage"/);
+});
