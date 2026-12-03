@@ -290,7 +290,7 @@
       target.removeAttribute('aria-invalid');
       target.removeAttribute('data-pw-scope-invalid');
       const describedBy = String(target.getAttribute('aria-describedby') || '')
-        .split(/\\s+/).filter(id => id && id !== 'pw-scope-validation-message');
+        .split(/\s+/).filter(id => id && id !== 'pw-scope-validation-message');
       if (describedBy.length) target.setAttribute('aria-describedby', describedBy.join(' '));
       else target.removeAttribute('aria-describedby');
     });
@@ -308,7 +308,7 @@
     if (!target) return;
     target.setAttribute('aria-invalid', 'true');
     target.setAttribute('data-pw-scope-invalid', 'true');
-    const describedBy = String(target.getAttribute('aria-describedby') || '').split(/\\s+/).filter(Boolean);
+    const describedBy = String(target.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
     if (!describedBy.includes('pw-scope-validation-message')) describedBy.push('pw-scope-validation-message');
     target.setAttribute('aria-describedby', describedBy.join(' '));
     let parent = target.parentElement;
