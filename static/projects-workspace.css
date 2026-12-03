@@ -349,3 +349,12 @@
   .pw-item-editor-grid.three{grid-template-columns:1fr}
   .pw-item-editor-pic-options{grid-template-columns:1fr}
 }
+
+
+/* Project form validation and keyboard focus polish */
+.pw-project-overlay .project-modal .pw-field-error{display:block;margin-top:5px;color:#B91C1C;font-size:9px;font-weight:600;line-height:1.35}
+.pw-project-overlay .project-modal .pw-field-error[hidden],
+.pw-project-overlay .project-modal .pw-scope-validation-message[hidden]{display:none}
+.pw-project-overlay .project-modal .pw-scope-validation-message{margin-top:9px;padding:9px 11px;border:1px solid #FECACA;border-radius:6px;background:#FEF2F2;color:#991B1B;font-size:9.5px;line-height:1.45}
+.pw-project-overlay .project-modal input[aria-invalid="true"]{border-color:#DC2626;box-shadow:0 0 0 2px rgba(220,38,38,.08)}
+.pw-project-overlay .project-modal :focus-visible{outline:2px solid #60A5FA;outline-offset:2px}
