@@ -520,3 +520,9 @@ test('Quick Update modal is accessible and shows API validation errors inline', 
   assert.match(workflowSource, /rememberWorkflowModalOpener\(button, button\.dataset\.workflowQuick\)/);
   assert.match(workflowSource, /label for="wf-waiting-stage"/);
 });
+
+test('scope validation parses aria-describedby IDs as whitespace-separated tokens', () => {
+  const whitespaceTokenSplit = ".split(/\\s+/)";
+  const occurrences = source.split(whitespaceTokenSplit).length - 1;
+  assert.equal(occurrences, 2, 'show and clear scope errors must both split described-by ID lists');
+});
