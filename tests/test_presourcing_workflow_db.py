@@ -149,11 +149,28 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
             cursor.execute(
                 """
                 SELECT
+                    has_table_privilege('presourcing_master', 'public.project_status_history', 'SELECT'),
+                    has_table_privilege('presourcing_master', 'public.project_status_history', 'INSERT'),
+                    has_table_privilege('presourcing_master', 'public.project_status_history', 'UPDATE'),
+                    has_table_privilege('presourcing_master', 'public.project_status_history', 'DELETE'),
+                    has_table_privilege('presourcing_master', 'public.project_activities', 'SELECT'),
+                    has_table_privilege('presourcing_master', 'public.project_activities', 'INSERT'),
+                    has_table_privilege('presourcing_master', 'public.project_activities', 'UPDATE'),
+                    has_table_privilege('presourcing_master', 'public.project_activities', 'DELETE'),
                     has_table_privilege('presourcing_master', 'public.project_waiting_context', 'SELECT'),
                     has_table_privilege('presourcing_master', 'public.project_waiting_context', 'INSERT'),
                     has_table_privilege('presourcing_master', 'public.project_waiting_context', 'UPDATE'),
-                    has_table_privilege('presourcing_master', 'public.project_status_history', 'INSERT'),
-                    has_table_privilege('presourcing_master', 'public.project_activities', 'INSERT'),
+                    has_table_privilege('presourcing_master', 'public.project_waiting_context', 'DELETE'),
+                    has_sequence_privilege(
+                        'presourcing_master',
+                        pg_get_serial_sequence('public.project_status_history', 'id'),
+                        'USAGE'
+                    ),
+                    has_sequence_privilege(
+                        'presourcing_master',
+                        pg_get_serial_sequence('public.project_activities', 'id'),
+                        'USAGE'
+                    ),
                     has_sequence_privilege(
                         'presourcing_master',
                         pg_get_serial_sequence('public.project_waiting_context', 'id'),
@@ -162,7 +179,15 @@ class PresourcingWorkflowPostgresTests(unittest.TestCase):
                 """
             )
             privileges = cursor.fetchone()
-        self.assertEqual(privileges, (True, True, True, True, True, True))
+        self.assertEqual(
+            privileges,
+            (
+                True, True, False, False,  # history: read/append only
+                True, True, False, False,  # activities: read/append only
+                True, True, True, False,   # waiting context: read/insert/update, no delete
+                True, True, True,          # all backing identity sequences: USAGE
+            ),
+        )
 
     def test_quick_update_creates_no_update_context_and_history(self):
         self._login()
