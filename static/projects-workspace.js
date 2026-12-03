@@ -948,7 +948,7 @@
           }
           if (event.key !== 'Tab') return;
           const focusable = Array.from(dialog.querySelectorAll(
-            "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"
+            "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex='-1'])"
           )).filter(element => !element.hidden && element.getAttribute('aria-hidden') !== 'true' && element.getClientRects().length > 0);
           if (!focusable.length) {
             event.preventDefault();
@@ -1049,7 +1049,7 @@
           projectModalInitialSows = [];
           render();
           restoreProjectModalFocus();
-          if (projectId && String(openProjectId) === String(projectId))
+          if (projectId && String(openProjectId) === String(projectId)) {
             workflowCache.delete(String(projectId));
             loadProjectWorkflow(projectId);
           }
