@@ -318,6 +318,24 @@ test('partially completed scope rows require their missing hierarchy names', () 
   assert.match(boqWithoutItem.error.message, /minimal satu item/);
 });
 
+test('new nested scope entries require SoW and BoQ labels when descendants are populated', () => {
+  const missingSowName = projectFormApi.normalizeProjectScopeTree([{
+    id: 's1', name: '', boqs: [{
+      id: 'b1', name: 'BoQ A', items: [{ id: 'i1', product: 'Switch', qty: 1 }]
+    }]
+  }], []);
+  assert.match(missingSowName.error.message, /Scope of Work/);
+  assert.match(missingSowName.error.selector, /sow-name/);
+
+  const missingBoqName = projectFormApi.normalizeProjectScopeTree([{
+    id: 's1', name: 'Scope A', boqs: [{
+      id: 'b1', name: '', items: [{ id: 'i1', product: 'Switch', qty: 1 }]
+    }]
+  }], []);
+  assert.match(missingBoqName.error.message, /Nama BoQ/);
+  assert.match(missingBoqName.error.selector, /boq-name/);
+});
+
 test('unchanged incomplete legacy scope records remain editable', () => {
   const legacy = [{
     id: 's1', name: '', boqs: [{
