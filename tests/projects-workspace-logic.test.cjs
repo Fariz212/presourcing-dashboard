@@ -488,10 +488,6 @@ test('Quick Update only requires waiting context for No Update', () => {
     'wf-waiting-other'
   );
   assert.equal(
-    workflowValidation.quickUpdateValidationError('no_update', 'after_rfi', 'customer', '').message,
-    undefined
-  );
-  assert.equal(
     workflowValidation.quickUpdateValidationError('no_update', 'after_rfi', 'customer', ''),
     null
   );
