@@ -258,7 +258,7 @@ assert.notEqual(helperStart, -1, 'Project form and scope validation helpers must
 assert.notEqual(helperEnd, -1, 'Project form helper boundary must exist');
 const projectFormContext = vm.createContext({});
 const projectFormSource = source.slice(helperStart, helperEnd) +
-  '\nglobalThis.__projectFormTest = { projectRequiredFieldError, scopeItemHasContent, scopeItemChanged, normalizeProjectScopeTree };\n';
+  '\nglobalThis.__projectFormTest = { projectRequiredFieldError, scopeItemHasContent, scopeItemChanged, normalizeProjectScopeTree, normalizeProjectScopeForSave };\n';
 vm.runInContext(projectFormSource, projectFormContext, { filename: 'projects-workspace-form-helpers.js' });
 const projectFormApi = projectFormContext.__projectFormTest;
 
@@ -369,4 +369,80 @@ test('Project search rerender is debounced and preserves input cursor', () => {
 
 test('Team workload helper text includes both Ongoing and No Update', () => {
   assert.match(scriptSource, /Project berstatus Ongoing dan No Update/);
+});
+
+
+test('changing Qty alone is treated as intentional scope content, not an empty placeholder', () => {
+  const result = projectFormApi.normalizeProjectScopeTree([{
+    id: 's1', name: 'Scope A', boqs: [{
+      id: 'b1', name: 'BoQ A', items: [{ id: 'i1', product: '', qty: 4 }]
+    }]
+  }], []);
+  assert.match(result.error.message, /Nama produk/);
+  assert.match(result.error.selector, /it-product/);
+});
+
+test('new or changed Qty must be a finite non-negative number', () => {
+  const invalid = projectFormApi.normalizeProjectScopeTree([{
+    id: 's1', name: 'Scope A', boqs: [{
+      id: 'b1', name: 'BoQ A', items: [{ id: 'i1', product: 'Switch', qty: -1 }]
+    }]
+  }], []);
+  assert.match(invalid.error.message, /Qty harus/);
+  assert.match(invalid.error.selector, /it-qty/);
+
+  const validZero = projectFormApi.normalizeProjectScopeTree([{
+    id: 's1', name: 'Scope A', boqs: [{
+      id: 'b1', name: 'BoQ A', items: [{ id: 'i1', product: 'Switch', qty: 0 }]
+    }]
+  }], []);
+  assert.equal(validZero.error, null);
+  assert.equal(validZero.sows[0].boqs[0].items[0].qty, 0);
+});
+
+test('unchanged legacy Qty values are not newly rejected during scope edits', () => {
+  const legacy = [{
+    id: 's1', name: 'Legacy Scope', boqs: [{
+      id: 'b1', name: 'Legacy BoQ', items: [{ id: 'i1', product: 'Legacy service', qty: null }]
+    }]
+  }];
+  const result = projectFormApi.normalizeProjectScopeTree(legacy, legacy);
+  assert.equal(result.error, null);
+  assert.equal(result.sows[0].boqs[0].items[0].qty, null);
+});
+
+test('Manual Total Project does not validate or persist the hidden default scope on create', () => {
+  const hiddenIncompleteScope = [{
+    id: 's1', name: 'Hidden Scope', boqs: [{
+      id: 'b1', name: '', items: [{ id: 'i1', product: '', notes: 'hidden draft', qty: 1 }]
+    }]
+  }];
+  const result = projectFormApi.normalizeProjectScopeForSave({
+    sphMode: 'project',
+    sows: hiddenIncompleteScope
+  }, true, []);
+  assert.equal(result.error, null);
+  assert.deepEqual(Array.from(result.sows), []);
+});
+
+test('Manual Total Project preserves existing hidden legacy scope on edit', () => {
+  const legacy = [{
+    id: 's1', name: '', boqs: [{
+      id: 'b1', name: '', items: [{ id: 'i1', product: '', notes: 'legacy detail', qty: null }]
+    }]
+  }];
+  const result = projectFormApi.normalizeProjectScopeForSave({
+    sphMode: 'project',
+    sows: legacy
+  }, false, legacy);
+  assert.equal(result.error, null);
+  assert.equal(result.sows, legacy);
+});
+
+test('scope validation exposes field-level accessibility feedback and clears it on correction', () => {
+  assert.match(source, /setAttribute\('aria-invalid', 'true'\)/);
+  assert.match(source, /setAttribute\('data-pw-scope-invalid', 'true'\)/);
+  assert.match(source, /function clearProjectScopeError\(\)/);
+  assert.match(source, /target\.removeAttribute\('aria-invalid'\)/);
+  assert.match(source, /clearProjectScopeError\(\);/);
 });
