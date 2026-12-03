@@ -5,6 +5,20 @@
 
 BEGIN;
 
+-- Reconcile any earlier direct grants to this application role. History and
+-- activity are append-only; waiting context may be updated but not deleted.
+REVOKE UPDATE, DELETE
+    ON TABLE public.project_status_history
+    FROM presourcing_master;
+
+REVOKE UPDATE, DELETE
+    ON TABLE public.project_activities
+    FROM presourcing_master;
+
+REVOKE DELETE
+    ON TABLE public.project_waiting_context
+    FROM presourcing_master;
+
 GRANT SELECT, INSERT
     ON TABLE public.project_status_history
     TO presourcing_master;
